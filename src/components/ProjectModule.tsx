@@ -1,6 +1,7 @@
 import { ArrowUpRight } from "lucide-react";
 import type { System } from "@/data/portfolio";
 import ArchitectureFlow from "./ArchitectureFlow";
+import Attribution from "./Attribution";
 
 /**
  * A system's text panel. The 3D environment beside it carries the visual story, so this stays
@@ -17,7 +18,7 @@ export default function ProjectModule({ system, onOpen }: { system: System; onOp
       <h3 id={`${system.id}-title`} className="mt-4 text-balance text-[clamp(1.7rem,3vw,2.4rem)] font-semibold leading-[1.05] tracking-[-0.03em] text-ink">
         {system.name}
       </h3>
-      <p className="mt-2 font-mono text-[10.5px] uppercase tracking-[0.18em] text-muted/80">{system.role}</p>
+      <Attribution system={system} className="mt-3" />
       <p className="mt-4 max-w-[30rem] text-[15.5px] leading-relaxed text-muted">{system.summary}</p>
 
       <div className="mt-5">

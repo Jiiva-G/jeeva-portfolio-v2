@@ -3,8 +3,8 @@
 // blends between neighbouring formations as the visitor scrolls.
 
 import { capabilities, skillGroups } from "@/data/portfolio";
-import { frame } from "./frameState";
-import { AUDIO, GEO, HERO_ORBITS, heroOrbitPoint, NAV, ORBITAL, orbitPoint, STOBAY_STAGES, TIMELINE, type Vec3 } from "./sceneData";
+import { clamp01, frame } from "./frameState";
+import { add, AUDIO, GEO, HERO_ORBITS, heroOrbitPoint, NAV, ORBITAL, orbitPoint, PETITION, SSO, STOBAY_STAGES, TIMELINE, type Vec3 } from "./sceneData";
 
 export type LabelTone = "accent" | "muted" | "skill" | "orbit";
 
@@ -109,6 +109,26 @@ class Builder {
     }
   }
 
+  /** Evenly spaced points from a to b (a drawn line, unlike the scattered `stream`). */
+  line(a: Vec3, b: Vec3, n: number, color: RGB, brightness = 1) {
+    for (let k = 0; k < n; k++) {
+      const t = n > 1 ? k / (n - 1) : 0.5;
+      this.push(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, color, brightness);
+    }
+  }
+
+  /** Axis-aligned rectangle outline in the XY plane, `n` points shared out by edge length. */
+  rect(x0: number, y0: number, x1: number, y1: number, n: number, color: RGB, brightness = 1, z = 0) {
+    const w = x1 - x0;
+    const h = y1 - y0;
+    const nw = Math.max(2, Math.round((n * w) / (2 * (w + h))));
+    const nh = Math.max(2, Math.round((n * h) / (2 * (w + h))));
+    this.line([x0, y0, z], [x1, y0, z], nw, color, brightness);
+    this.line([x0, y1, z], [x1, y1, z], nw, color, brightness);
+    this.line([x0, y0, z], [x0, y1, z], nh, color, brightness);
+    this.line([x1, y0, z], [x1, y1, z], nh, color, brightness);
+  }
+
   /** Remaining particles become faint ambient dust far from the subject. */
   fillDust() {
     while (!this.full) {
@@ -189,7 +209,7 @@ function capabilityCluster(count: number): Formation {
     b.ball(anchor[0], anchor[1], anchor[2], 0.55, b.share(0.1), null, 0.95);
     b.stream([0, 0, 0], anchor, b.share(0.04), 0.7);
     links.push([0, 0, 0], anchor);
-    labels.push({ id: `cap-${cap.id}`, text: cap.title, position: [anchor[0], anchor[1] + 0.68, anchor[2]] });
+    labels.push({ id: `cap-${cap.id}`, text: cap.label, position: [anchor[0], anchor[1] + 0.68, anchor[2]] });
 
     // Each technology becomes a small satellite node around its cluster.
     const outward = Math.atan2(anchor[1], anchor[0]);
@@ -205,7 +225,7 @@ function capabilityCluster(count: number): Formation {
   return b.build({ spin: 0, labels, links });
 }
 
-// ── 2 · stobay.ai — capability flow particles (meshes carry the stages) ─────
+// ── 7 · stobay.ai — capability flow particles (meshes carry the stages) ─────
 // Public-safe: knowledge → retrieval → reasoning → response, with no internal architecture.
 function stobaySystem(count: number): Formation {
   const b = new Builder(count, 3);
@@ -226,7 +246,7 @@ function stobaySystem(count: number): Formation {
   return b.build({ spin: 0, labels: [], links: [] });
 }
 
-// ── 3 · Spatial intelligence — globe with region of interest ────────────────
+// ── 8 · Spatial intelligence — globe with region of interest ────────────────
 function globe(count: number): Formation {
   const b = new Builder(count, 4);
   const R = GEO.radius + 0.03;
@@ -257,7 +277,7 @@ function globe(count: number): Formation {
   return b.build({ spin: 0.12, labels: [], links: [] });
 }
 
-// ── 4 · AR navigation — street lights and the computed route ────────────────
+// ── 2 · Wayfinder — AR navigation — street lights and the computed route ────────────────
 const routeParam: number[] = [];
 
 export function navRoute() {
@@ -310,7 +330,7 @@ function navigation(count: number): Formation {
   });
 }
 
-// ── 5 · Real-time audio — voice waveform into the ASR node ──────────────────
+// ── 3 · Alpha Voice — real-time audio — voice waveform into the ASR node ──────────────────
 const waveMeta: { x: number; line: number }[] = [];
 const WAVE_FROM = AUDIO.device[0] + 0.6;
 const WAVE_TO = AUDIO.asr[0] - 0.55;
@@ -346,7 +366,140 @@ function waveform(count: number): Formation {
   });
 }
 
-// ── 6 · Stack constellation — technologies at different depths ──────────────
+// ── 4 · Alpha Vision — ambient only ─────────────────────────────────────────
+// The camera view is an HTML monitoring panel (VisionPanel) so its labels stay crisp; the particles settle into dust.
+function vision(count: number): Formation {
+  return new Builder(count, 10).build({ spin: 0, labels: [], links: [] });
+}
+
+// ── 5 · Petition Autofill — a petition number fills the portal form ─────────────
+const petitionMeta: { row: number; u: number; len: number }[] = [];
+
+function petition(count: number): Formation {
+  const b = new Builder(count, 11);
+  const { window: w, api, rows } = PETITION;
+  const L = w.x - w.w / 2;
+  const R = w.x + w.w / 2;
+  const B = w.y - w.h / 2;
+  const T = w.y + w.h / 2;
+  // Browser window: frame, title bar with window controls, address bar.
+  b.rect(L, B, R, T, b.share(0.08), WHITE, 0.45);
+  b.line([L, T - 0.36, 0], [R, T - 0.36, 0], b.share(0.018), WHITE, 0.3);
+  for (let k = 0; k < 3; k++) b.ball(L + 0.24 + k * 0.2, T - 0.18, 0, 0.035, Math.max(3, b.share(0.003)), BLUE, 0.9);
+  b.line([L + 0.95, T - 0.18, 0], [R - 0.3, T - 0.18, 0], b.share(0.015), BLUE, 0.3);
+  // The extension's bar, where the petition number is entered or scanned.
+  b.rect(L + 0.3, T - 0.98, L + 2.5, T - 0.58, b.share(0.035), BRIGHT, 1, 0.05);
+  b.line([L + 0.45, T - 0.78, 0.05], [L + 1.5, T - 0.78, 0.05], b.share(0.012), WHITE, 1);
+  // The petition comes back from the API...
+  b.ball(api[0], api[1], api[2], 0.22, b.share(0.03), BRIGHT, 1);
+  b.stream(api, [L + 0.3, T - 0.78, 0.05], b.share(0.035), 0.85, 0.03);
+  // ...and fills the form's fields one after another.
+  const top = T - 1.35;
+  for (let r = 0; r < rows; r++) {
+    const y = top - r * 0.42;
+    b.line([L + 0.3, y, 0], [L + 0.9, y, 0], b.share(0.008), WHITE, 0.35);
+    const x0 = L + 1.1;
+    const x1 = R - 0.3;
+    b.rect(x0, y - 0.13, x1, y + 0.13, b.share(0.03), BLUE, 0.4);
+    const n = b.share(0.025);
+    const start = b.cursor;
+    b.line([x0 + 0.1, y, 0.02], [x1 - 0.1, y, 0.02], n, BRIGHT, 1);
+    for (let i = start; i < b.cursor; i++) petitionMeta[i] = { row: r, u: (i - start) / Math.max(n - 1, 1), len: x1 - x0 - 0.2 };
+  }
+  // Submit stays with the operator: drawn, never lit.
+  b.rect(R - 1.3, B + 0.22, R - 0.3, B + 0.52, b.share(0.02), WHITE, 0.35);
+
+  const labels: SceneLabel[] = [
+    { id: "petition-number", text: "Petition number", position: [L + 1.4, T + 0.3, 0] },
+    { id: "petition-api", text: "Petition API lookup", position: [api[0], api[1] + 0.6, api[2]] },
+    { id: "petition-fill", text: "Fields mapped & filled", position: [L - 0.95, top - 0.75, 0], tone: "accent" },
+    { id: "petition-submit", text: "Operator reviews & submits", position: [R - 0.8, B - 0.32, 0] },
+  ];
+  return b.build({
+    spin: 0,
+    labels,
+    links: [],
+    animate: (i, t, out) => {
+      const m = petitionMeta[i];
+      if (!m) return;
+      // Unfilled particles wait at the start of the field like a cursor, then sweep across.
+      const cycle = (t * 0.16) % 1.5;
+      const p = clamp01((cycle - m.row * 0.18) * 3);
+      out[0] -= m.u * m.len * (1 - p);
+    },
+  });
+}
+
+// ── 6 · SSO — one identity provider, products signing in through it ─────────────
+const tokenMeta: { a: Vec3; b: Vec3; s: number; speed: number }[] = [];
+const idpRingMeta: number[] = [];
+
+function sso(count: number): Formation {
+  const b = new Builder(count, 12);
+  const { idp, products, user } = SSO;
+  const links: Vec3[] = [];
+  // Identity provider: a bright core in a soft shell, with a slow orbit around it.
+  b.ball(idp[0], idp[1], idp[2], 0.42, b.share(0.07), BRIGHT, 1);
+  const shell = b.share(0.1);
+  for (let k = 0; k < shell; k++) {
+    const p = fibonacciSphere(k, shell, 0.85 + b.rand() * 0.12);
+    b.push(idp[0] + p[0], idp[1] + p[1], idp[2] + p[2], b.tone(0.5), 0.55);
+  }
+  const orbit = b.share(0.05);
+  for (let k = 0; k < orbit; k++) {
+    const i = b.push(0, 0, 0, BLUE, 0.5);
+    if (i >= 0) idpRingMeta[i] = (k / orbit) * Math.PI * 2;
+  }
+  // Products, each linked to the identity provider; tokens pulse along the links.
+  products.forEach((p, pi) => {
+    b.ball(p[0], p[1], p[2], 0.26, b.share(0.035), null, 0.95);
+    const ring = b.share(0.015);
+    for (let k = 0; k < ring; k++) {
+      const a = (k / ring) * Math.PI * 2;
+      b.push(p[0] + Math.cos(a) * 0.45, p[1] + Math.sin(a) * 0.45, p[2], BLUE, 0.45);
+    }
+    links.push(idp, p);
+    const n = b.share(0.024);
+    const per = Math.max(1, Math.floor(n / 3));
+    for (let k = 0; k < n; k++) {
+      const i = b.push(0, 0, 0, k % per === 0 ? WHITE : BLUE, 0.95);
+      if (i >= 0) tokenMeta[i] = { a: idp, b: p, s: (k % 3) / 3 + (Math.floor(k / 3) / per) * 0.08, speed: pi % 2 ? -0.12 : 0.12 };
+    }
+  });
+  // One person, one sign-in.
+  b.ball(user[0], user[1], user[2], 0.16, b.share(0.015), WHITE, 0.9);
+  b.stream(user, idp, b.share(0.03), 0.7, 0.03);
+
+  const labels: SceneLabel[] = [
+    { id: "sso-idp", text: "Keycloak · OpenID Connect", position: [idp[0], idp[1] + 1.3, idp[2]], tone: "accent" },
+    { id: "sso-products", text: "Connected products", position: add(products[1], [0, 0.65, 0]) },
+    { id: "sso-access", text: "Org × product access", position: add(products[2], [0, -0.68, 0]) },
+    { id: "sso-user", text: "Sign in once", position: add(user, [0, -0.55, 0]) },
+  ];
+  return b.build({
+    spin: 0,
+    labels,
+    links,
+    animate: (i, t, out) => {
+      const m = tokenMeta[i];
+      if (m) {
+        const u = (((m.s + t * m.speed) % 1) + 1) % 1;
+        out[0] += m.a[0] + (m.b[0] - m.a[0]) * u;
+        out[1] += m.a[1] + (m.b[1] - m.a[1]) * u;
+        out[2] += m.a[2] + (m.b[2] - m.a[2]) * u;
+        return;
+      }
+      const a0 = idpRingMeta[i];
+      if (a0 === undefined) return;
+      const p = rotateX([Math.cos(a0 + t * 0.15) * 1.35, 0, Math.sin(a0 + t * 0.15) * 1.35], 0.35);
+      out[0] += idp[0] + p[0];
+      out[1] += idp[1] + p[1];
+      out[2] += idp[2] + p[2];
+    },
+  });
+}
+
+// ── 9 · Stack constellation — technologies at different depths ──────────────
 const FEATURED_TECH = new Set([
   "Python",
   "FastAPI",
@@ -363,6 +516,8 @@ const FEATURED_TECH = new Set([
   "Whisper",
   "Sarvam AI (Saaras v3)",
   "n8n",
+  "Docker",
+  "Meta Ads",
 ]);
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-");
@@ -399,7 +554,7 @@ function constellation(count: number): Formation {
   return b.build({ spin: 0, labels, links });
 }
 
-// ── 7 · Timeline — particles flowing toward the present ─────────────────────
+// ── 10 · Timeline — particles flowing toward the present ─────────────────────
 const flowMeta: number[] = [];
 
 export function timelinePath() {
@@ -448,7 +603,7 @@ function timeline(count: number): Formation {
   });
 }
 
-// ── 8 · Orbital system — trails on the rings around the core ────────────────
+// ── 11 · Orbital system — trails on the rings around the core ────────────────
 const trailMeta: { ring: number; a: number; r: number; lift: number }[] = [];
 const trailTmp: Vec3 = [0, 0, 0];
 
@@ -504,11 +659,14 @@ function orbitalField(count: number): Formation {
   });
 }
 
-/** One builder per stage, in scroll order. Builders append to the shared per-particle metadata above, so they must run in this order after a reset. */
-const STAGE_BUILDERS = [heroField, capabilityCluster, stobaySystem, globe, navigation, waveform, constellation, timeline, orbitalField];
+/** One builder per stage, in scroll order (indexed by STAGES). Each fills its own per-particle metadata above, cleared by a reset. */
+const STAGE_BUILDERS = [heroField, capabilityCluster, navigation, waveform, vision, petition, sso, stobaySystem, globe, constellation, timeline, orbitalField];
 
 function resetFormationMeta() {
   routeParam.length = 0;
+  petitionMeta.length = 0;
+  tokenMeta.length = 0;
+  idpRingMeta.length = 0;
   waveMeta.length = 0;
   flowMeta.length = 0;
   trailMeta.length = 0;

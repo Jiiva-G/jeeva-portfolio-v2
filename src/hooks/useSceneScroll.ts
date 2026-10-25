@@ -39,6 +39,15 @@ export function useSceneScroll() {
         // On-demand (reduced-motion) rendering may already have drawn this frame with the old stage.
         window.dispatchEvent(new Event(SCENE_INVALIDATE));
       }
+      // Scroll-linked HTML visuals (Alpha Vision's panel): 0 as the element's top enters the viewport,
+      // 1 once its centre reaches 60% of the viewport height. Measured on an untransformed wrapper.
+      const vh = window.innerHeight;
+      for (const el of document.querySelectorAll<HTMLElement>("[data-scroll-reveal]")) {
+        const rect = el.getBoundingClientRect();
+        const t = Math.min(Math.max((vh - rect.top) / (vh * 0.4 + rect.height / 2), 0), 1);
+        el.style.setProperty("--reveal", (t * t * (3 - 2 * t)).toFixed(3));
+      }
+
       const max = document.documentElement.scrollHeight - window.innerHeight;
       // Exposed as a CSS variable so progress UI updates without React re-renders.
       document.documentElement.style.setProperty("--scroll-progress", String(max > 0 ? window.scrollY / max : 0));

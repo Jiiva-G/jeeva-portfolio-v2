@@ -1,7 +1,8 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import { X } from "lucide-react";
+import { ArrowUpRight, X } from "lucide-react";
 import type { System } from "@/data/portfolio";
 import ArchitectureFlow from "./ArchitectureFlow";
+import Attribution from "./Attribution";
 import { Tag } from "./primitives";
 
 type Props = {
@@ -31,9 +32,8 @@ export default function ProjectDialog({ system, open, onOpenChange, returnFocusT
               <div className="dialog-stage relative overflow-hidden border-b border-line px-6 pb-8 pt-6 sm:px-10 sm:pb-10 sm:pt-8">
                 <div className="flex items-start justify-between gap-4">
                   <div>
-                    <p className="font-mono text-[11px] uppercase tracking-[0.22em] text-muted">
-                      <span className="text-accent-bright">{system.index}</span> · {system.role}
-                    </p>
+                    <p className="font-mono text-[11px] uppercase tracking-[0.22em] text-accent-bright">{system.index}</p>
+                    <Attribution system={system} className="mt-2" />
                     <Dialog.Title className="mt-3 max-w-[22ch] text-balance text-[1.7rem] font-semibold leading-[1.05] tracking-[-0.03em] text-ink sm:text-[2.4rem]">
                       {system.name}
                     </Dialog.Title>
@@ -69,17 +69,54 @@ export default function ProjectDialog({ system, open, onOpenChange, returnFocusT
                       ))}
                     </ul>
                   </section>
+                  {system.inProgress && (
+                    <section>
+                      <h3 className="font-mono text-[11px] uppercase tracking-[0.22em] text-muted">In progress · planned</h3>
+                      <ul className="mt-3 space-y-2.5">
+                        {system.inProgress.map((item) => (
+                          <li key={item} className="flex gap-3 text-[14.5px] leading-relaxed text-muted">
+                            <span className="mt-[0.55em] h-1.5 w-1.5 shrink-0 rounded-full border border-line-strong" aria-hidden="true" />
+                            {item}
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  )}
                 </div>
-                <section>
-                  <h3 className="font-mono text-[11px] uppercase tracking-[0.22em] text-muted">Stack</h3>
-                  <ul className="mt-3 flex flex-wrap gap-1.5">
-                    {system.stack.map((t) => (
-                      <li key={t}>
-                        <Tag>{t}</Tag>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
+                <div className="space-y-7">
+                  <section>
+                    <h3 className="font-mono text-[11px] uppercase tracking-[0.22em] text-muted">Stack</h3>
+                    <ul className="mt-3 flex flex-wrap gap-1.5">
+                      {system.stack.map((t) => (
+                        <li key={t}>
+                          <Tag>{t}</Tag>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                  {system.links && (
+                    <section>
+                      <h3 className="font-mono text-[11px] uppercase tracking-[0.22em] text-muted">Links</h3>
+                      <ul className="mt-3 space-y-3">
+                        {system.links.map((link) => (
+                          <li key={link.href} className="text-[13.5px] leading-snug">
+                            <a
+                              href={link.href}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-start gap-1 break-words text-ink underline decoration-accent/40 underline-offset-4 transition-colors hover:decoration-accent"
+                            >
+                              {link.label}
+                              <ArrowUpRight size={14} className="mt-0.5 shrink-0 text-accent-bright" aria-hidden="true" />
+                              <span className="sr-only"> (opens in a new tab)</span>
+                            </a>
+                            {link.note && <span className="mt-1 block text-[12.5px] text-muted">{link.note}</span>}
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  )}
+                </div>
               </div>
             </div>
           )}

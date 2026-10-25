@@ -1,13 +1,14 @@
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
+import { STAGES } from "@/lib/sceneStore";
 import { clamp01, frame, presence, smoothstep } from "../frameState";
 import { LabelAnchor } from "../Labels";
 import { add, AUDIO, CENTERS } from "../sceneData";
 import { roundedRectPoints, lineLoopGeometry } from "../shapes";
 import { createDeviceTexture, createGlowTexture } from "../textures";
 
-const SCENE = 5;
+const SCENE = STAGES.voice;
 const CAPTION_ROWS = [1.45, 1.1, 1.3];
 
 function Device({ position, scale = 1, rotationY = 0, screen }: { position: [number, number, number]; scale?: number; rotationY?: number; screen: THREE.Texture }) {

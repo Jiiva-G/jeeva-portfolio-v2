@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { skillGroups } from "@/data/portfolio";
-import { SCENE_INVALIDATE, sceneState } from "@/lib/sceneStore";
+import { SCENE_INVALIDATE, sceneState, STAGES } from "@/lib/sceneStore";
 import { sampleCamera, VIEW_SHIFT } from "./cameraPath";
 import type { Formation } from "./formations";
 import { frame, presence, progress, smoothstep } from "./frameState";
@@ -138,7 +138,7 @@ export default function World({ formations, reduced, lowPower, compact, cutoutUr
     // Final scene — the orbital system. Compact screens recompose it around the second orbit (the
     // outer one may run off the edges); short desktop screens (e.g. 1280×720) pull back so the
     // upper nodes clear the nav.
-    const finalScene = presence(r.stage, 8);
+    const finalScene = presence(r.stage, STAGES.contact);
     const finalFit = compact ? Math.min(Math.max(0.85 / aspect, 1), 1.6) : 1 + 0.21 * Math.min(Math.max((860 - size.height) / 140, 0), 1);
     fit += (finalFit - fit) * finalScene;
     camPos.sub(camTarget).multiplyScalar(fit).add(camTarget);
@@ -220,13 +220,13 @@ export default function World({ formations, reduced, lowPower, compact, cutoutUr
 
   const formationLabelVisibility = (k: number, group?: string) => () => {
     const base = smoothstep(0.55, 0.95, presence(frame.stage, k));
-    if (k === 6 && group) {
+    if (k === STAGES.stack && group) {
       // Technology groups light up one after another.
       const gi = STACK_GROUP_INDEX.get(group) ?? 0;
-      const a = progress(frame.stage, 5.65, 6.3) * skillGroups.length;
+      const a = progress(frame.stage, STAGES.stack - 0.35, STAGES.stack + 0.3) * skillGroups.length;
       return base * (0.25 + 0.75 * Math.min(Math.max(a - gi, 0), 1));
     }
-    if (k === 1) {
+    if (k === STAGES.capabilities) {
       const a = progress(frame.stage, 0.55, 1.15) * 3;
       return base * Math.min(Math.max(a, 0.2), 1);
     }

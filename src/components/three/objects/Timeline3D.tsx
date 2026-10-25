@@ -1,6 +1,7 @@
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
+import { STAGES } from "@/lib/sceneStore";
 import { timelinePath } from "../formations";
 import { clamp01, frame, presence, progress, smoothstep } from "../frameState";
 import { LabelAnchor } from "../Labels";
@@ -8,7 +9,7 @@ import { add, CENTERS, TIMELINE } from "../sceneData";
 import { lineLoopGeometry, roundedRectPoints } from "../shapes";
 import { createGlowTexture } from "../textures";
 
-const SCENE = 7;
+const SCENE = STAGES.experience;
 /** Where the camera looks from at this stage — plates face it (see cameraPath). */
 const VIEW_FROM = new THREE.Vector3(-13.6, 2.8, -0.4);
 
@@ -44,7 +45,7 @@ export default function Timeline3D({ compact }: { compact: boolean }) {
     vis.current = smoothstep(0.4, 0.9, p);
     root.current.visible = p > 0;
     if (!root.current.visible) return;
-    const a = progress(s, 6.35, 6.95) * TIMELINE.length;
+    const a = progress(s, SCENE - 0.65, SCENE - 0.05) * TIMELINE.length;
     acts.current = TIMELINE.map((_, i) => clamp01(a - i));
     acts.current.forEach((v, i) => {
       const n = nodeMats.current[i];

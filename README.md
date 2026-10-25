@@ -1,6 +1,6 @@
 # Jeeva G — AI/ML Software Developer
 
-A scroll-driven 3D portfolio. Scrolling flies a camera through one continuous 3D world: the portrait core → capability ecosystem → stobay.ai's RAG pipeline → satellite globe and flood-mapping terrain → AR navigation city → real-time audio pipeline → technology constellation → career timeline → back to the core. All real content lives in semantic HTML on top, and works on its own without WebGL.
+A scroll-driven 3D portfolio. Scrolling flies a camera through one continuous 3D world: the portrait core → capability ecosystem → Wayfinder's AR navigation city → Alpha Voice's real-time audio pipeline → Petition Autofill's browser form → the SSO identity constellation → stobay.ai's RAG pipeline → satellite globe and flood-mapping terrain → technology constellation → career timeline → back to the core. All real content lives in semantic HTML on top, and works on its own without WebGL.
 
 ## Run
 
@@ -18,7 +18,8 @@ Append `?2d` to the URL to preview the non-WebGL fallback.
 
 | Path | What |
 | --- | --- |
-| `src/data/portfolio.ts` | **All content** — profile, links, capabilities, systems, stack, experience, education. Edit here; nothing is duplicated elsewhere. |
+| `src/data/portfolio.ts` | **All content** — profile, links, capabilities, systems (with company attribution, links and in-progress work), stack, experience, education. Edit here; nothing is duplicated elsewhere. |
+| `src/lib/sceneStore.ts` | `STAGES` — the order of the 3D journey — and `VIEW_SHIFT`, which also decides which side each system's text sits on. A system's `stage` must increase down the page. |
 | `src/components/scenes/` | One component per scene (Hero, Capability, Systems, Stack, Experience, Contact). Each block declares the 3D `stage` it shows. |
 | `src/components/three/sceneData.ts` | Where each scene lives in the world and the layout of its objects. |
 | `src/components/three/cameraPath.ts` | Camera choreography: keyframes per stage and the off-axis framing beside the text. |
@@ -26,6 +27,7 @@ Append `?2d` to the URL to preview the non-WebGL fallback.
 | `src/components/three/objects/` | One component per 3D environment (portrait core, RAG pipeline, geo, navigation, audio, timeline…). |
 | `src/components/three/World.tsx` | Camera rig, particle morphing, lights and scene assembly. |
 | `public/profile/` | Portrait (WebP 1024/640 + JPEG fallback). Replace these files to update the photo. |
+| `public/projects/alpha-vision-cctv.webp` | Alpha Vision's camera view, shown in an HTML monitoring panel (`src/components/VisionPanel.tsx`) beside the project text. A **reference frame**, not application output: [Pexels photo 2425131](https://www.pexels.com/photo/2425131/) by Luis Quintero (Pexels License), cropped and graded as CCTV, with the person boxes and track IDs Alpha Vision's detector (YOLO11m + ByteTrack) produced on it. |
 | `src/components/SceneLayer.tsx` | WebGL detection, lazy loading, error boundary and 2D fallback. |
 | `src/hooks/useSceneScroll.ts` | Converts scroll position into the continuous stage value. |
 

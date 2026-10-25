@@ -3,18 +3,28 @@
 
 export type Vec3 = [number, number, number];
 
-/** World-space centre of each stage's environment. The camera travels between them. */
+/**
+ * World-space centre of each stage's environment (indexed by STAGES). The camera travels between them.
+ * Each next stage sits toward the current one's text side, so what lies ahead in the fog never
+ * appears behind the current subject.
+ */
 export const CENTERS: Vec3[] = [
   [0, 0, 0], // 0 · hero core
   [0, 0.4, -8], // 1 · capabilities
-  [4, 0, -32], // 2 · stobay.ai RAG pipeline
-  [-4, 0.5, -58], // 3 · spatial intelligence
-  [4, -2, -84], // 4 · AR navigation
-  [-4, 0.5, -110], // 5 · real-time audio
-  [3, 0, -136], // 6 · stack constellation
-  [-3, 0, -162], // 7 · timeline
-  [0, 0, -190], // 8 · orbital system / contact
+  [4, -2, -32], // 2 · Wayfinder — AR navigation
+  [-4, 0.5, -58], // 3 · Alpha Voice — real-time audio
+  [4, 0, -84], // 4 · Alpha Vision — camera monitoring
+  [-4, 0, -110], // 5 · Petition Autofill — browser form
+  [4, 0, -136], // 6 · SSO — identity provider
+  [-4, 0, -162], // 7 · stobay.ai RAG pipeline
+  [-12, 0.5, -188], // 8 · spatial intelligence
+  [-4, 0, -214], // 9 · stack constellation
+  [-10, 0, -240], // 10 · timeline
+  [-7, 0, -268], // 11 · orbital system / contact
 ];
+
+/** Far end of the journey along z — the background grid and horizon reach past it. */
+export const JOURNEY_END_Z = CENTERS[CENTERS.length - 1][2];
 
 export const add = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 
@@ -108,6 +118,25 @@ export const AUDIO = {
   ] as Vec3[],
 };
 
+// ── Petition Autofill — a browser form filled from a petition number ────────
+export const PETITION = {
+  window: { x: 0.6, y: 0, w: 5.0, h: 3.4 },
+  api: [-2.95, 1.05, 0.5] as Vec3,
+  rows: 4,
+};
+
+// ── SSO — one identity provider, several products ───────────────────────────
+export const SSO = {
+  idp: [0, 0.15, 0] as Vec3,
+  products: [
+    [-2.85, 1.35, -0.6],
+    [2.75, 1.55, -0.4],
+    [3.0, -1.25, 0.5],
+    [0.15, -2.05, 0.8],
+  ] as Vec3[],
+  user: [-3.3, -1.4, 0.8] as Vec3,
+};
+
 // ── Timeline — time runs toward the viewer ──────────────────────────────────
 export const TIMELINE: { id: string; text: string; pos: Vec3; latest?: boolean }[] = [
   { id: "tl-bsc", text: "B.Sc. · 2019–2022", pos: [-2.0, -1.2, -6.85] },
@@ -117,7 +146,7 @@ export const TIMELINE: { id: string; text: string; pos: Vec3; latest?: boolean }
 ];
 
 // ── Connect — orbital system ────────────────────────────────────────────────
-/** One orbital plane around the core (local to CENTERS[8]): a circle tilted about X, then Z. */
+/** One orbital plane around the core (local to the contact stage's centre): a circle tilted about X, then Z. */
 export type OrbitRing = { radius: number; tiltX: number; tiltZ: number; /** Radians per second for bodies and trails. */ speed: number };
 
 export type OrbitNodeKind = "work" | "systems" | "experience" | "contact" | "resume" | "connect";

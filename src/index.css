@@ -106,6 +106,21 @@
     background: rgb(var(--surface) / 0.4);
   }
 
+  /* Scroll-linked entrance: --reveal (0 → 1) comes from useSceneScroll, so it tracks scroll both ways.
+     Fully visible without it (no measurement yet, or reduced motion). */
+  .scroll-reveal {
+    opacity: var(--reveal, 1);
+    transform: translate3d(0, calc((1 - var(--reveal, 1)) * 3rem), 0) scale(calc(0.96 + 0.04 * var(--reveal, 1)));
+    /* Smooths coarse wheel steps without lagging behind the scroll. */
+    transition: opacity 0.12s linear, transform 0.12s linear;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .scroll-reveal {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
   /* Compact screens: text panels sit over the 3D scene, so they get a quiet glass backing. */
   @media (max-width: 1023px) {
     .scene-panel {

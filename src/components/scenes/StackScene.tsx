@@ -1,11 +1,11 @@
 import { skillGroups } from "@/data/portfolio";
-import { highlightSceneLabel } from "@/lib/sceneStore";
+import { highlightSceneLabel, STAGES } from "@/lib/sceneStore";
 import { Eyebrow, Reveal } from "../primitives";
 import SceneBlock from "./SceneBlock";
 
 export default function StackScene() {
   return (
-    <SceneBlock id="stack" scene="stack" stage={6} labelledBy="stack-title">
+    <SceneBlock id="stack" scene="stack" stage={STAGES.stack} labelledBy="stack-title">
       <Reveal>
         <Eyebrow scene="stack">Toolkit</Eyebrow>
         <h2 id="stack-title" className="mt-6 text-balance text-[clamp(2rem,3.8vw,3rem)] font-semibold leading-[1.04] tracking-[-0.035em] text-ink">

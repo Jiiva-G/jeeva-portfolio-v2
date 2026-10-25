@@ -28,8 +28,33 @@ export const orbitNodeLinks: { els: (HTMLElement | null)[] } = { els: [] };
 /** Fired when DOM state the 3D scene reads changes; on-demand (reduced-motion) rendering redraws on it. */
 export const SCENE_INVALIDATE = "scene:invalidate";
 
-/** Total number of 3D formations (see components/three/formations.ts). */
-export const STAGE_COUNT = 9;
+/**
+ * The stages of the 3D journey, in scroll order. Each one is a place in the world (sceneData CENTERS)
+ * with its own particle formation (formations.ts) and camera keys (cameraPath.ts).
+ */
+export const STAGES = {
+  hero: 0,
+  capabilities: 1,
+  wayfinder: 2,
+  voice: 3,
+  vision: 4,
+  petition: 5,
+  sso: 6,
+  stobay: 7,
+  spatial: 8,
+  stack: 9,
+  experience: 10,
+  contact: 11,
+} as const;
+
+/** Total number of 3D formations. */
+export const STAGE_COUNT = Object.keys(STAGES).length;
+
+/**
+ * Horizontal off-axis shift per stage (fraction of viewport width) so each subject sits
+ * beside its text panel. Negative = subject appears on the right, so the text sits on the left.
+ */
+export const VIEW_SHIFT = [-0.2, -0.18, -0.2, 0.2, -0.2, 0.2, -0.2, -0.2, 0.21, -0.2, -0.2, -0.145];
 
 export function scrollToScene(id: string) {
   const el = document.getElementById(id);

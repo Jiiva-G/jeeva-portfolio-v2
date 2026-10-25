@@ -1,6 +1,9 @@
 import * as THREE from "three";
+import { STAGES } from "@/lib/sceneStore";
 import { add, CENTERS, type Vec3 } from "./sceneData";
 import { smoothstep } from "./frameState";
+
+export { VIEW_SHIFT } from "@/lib/sceneStore";
 
 type Key = {
   stage: number;
@@ -11,22 +14,31 @@ type Key = {
   ease: "move" | "pan";
 };
 
+/** A key at `offset` from the scene's own stage, so scenes can be reordered without retuning. */
+const at = (scene: number, offset: number, pos: Vec3, target: Vec3, ease: Key["ease"]): Key => ({ stage: scene + offset, scene, pos, target, ease });
+
 // Camera choreography. Offsets are relative to the scene centre.
 const KEYS: Key[] = [
-  { stage: 0, scene: 0, pos: [0, 0.2, 9.8], target: [0, 0, 0], ease: "move" },
-  { stage: 1, scene: 1, pos: [3.5, 2.2, 10.5], target: [0, 0, 0], ease: "move" },
-  { stage: 1.8, scene: 2, pos: [-2.4, 1.6, 12.2], target: [-1.2, 0, 0], ease: "move" },
-  { stage: 2.3, scene: 2, pos: [1.4, 1.0, 11.2], target: [1.2, 0, 0], ease: "pan" },
-  { stage: 2.8, scene: 3, pos: [0.2, 1.3, 11.5], target: [-0.3, -0.4, 0], ease: "move" },
-  { stage: 3.3, scene: 3, pos: [0.6, 1.4, 9.6], target: [-0.6, -1.6, 1.2], ease: "pan" },
-  { stage: 3.8, scene: 4, pos: [-3.5, 8.5, 10.5], target: [-1, 0, 0], ease: "move" },
-  { stage: 4.3, scene: 4, pos: [1.2, 7.5, 9], target: [1.2, 0, -0.8], ease: "pan" },
-  { stage: 5, scene: 5, pos: [-0.6, 1.0, 11.6], target: [-0.6, 0, 0], ease: "move" },
-  { stage: 5.8, scene: 6, pos: [-3, 1.6, 10.8], target: [0, 0, 0], ease: "move" },
-  { stage: 6.3, scene: 6, pos: [2.2, 0.6, 10.4], target: [0, 0, 0], ease: "pan" },
-  { stage: 7, scene: 7, pos: [-13.6, 2.8, -0.4], target: [0, -0.1, -3.1], ease: "move" },
+  at(STAGES.hero, 0, [0, 0.2, 9.8], [0, 0, 0], "move"),
+  at(STAGES.capabilities, 0, [3.5, 2.2, 10.5], [0, 0, 0], "move"),
+  at(STAGES.wayfinder, -0.2, [-3.5, 8.5, 10.5], [-1, 0, 0], "move"),
+  at(STAGES.wayfinder, 0.3, [1.2, 7.5, 9], [1.2, 0, -0.8], "pan"),
+  at(STAGES.voice, 0, [-0.6, 1.0, 11.6], [-0.6, 0, 0], "move"),
+  at(STAGES.vision, -0.2, [-2.55, 1.5, 11.6], [-0.95, 0.1, 0], "move"),
+  at(STAGES.vision, 0.3, [1.05, 0.7, 10.6], [0.15, 0, 0], "pan"),
+  at(STAGES.petition, -0.2, [2.0, 1.4, 11.2], [0.4, 0.1, 0], "move"),
+  at(STAGES.petition, 0.3, [-1.6, 0.6, 10.4], [-0.4, 0, 0], "pan"),
+  at(STAGES.sso, -0.2, [-2.6, 2.0, 11.4], [0, 0, 0], "move"),
+  at(STAGES.sso, 0.3, [1.8, 1.0, 10.6], [0, 0, 0], "pan"),
+  at(STAGES.stobay, -0.2, [-2.4, 1.6, 12.2], [-1.2, 0, 0], "move"),
+  at(STAGES.stobay, 0.3, [1.4, 1.0, 11.2], [1.2, 0, 0], "pan"),
+  at(STAGES.spatial, -0.2, [0.2, 1.3, 11.5], [-0.3, -0.4, 0], "move"),
+  at(STAGES.spatial, 0.3, [0.6, 1.4, 9.6], [-0.6, -1.6, 1.2], "pan"),
+  at(STAGES.stack, -0.2, [-3, 1.6, 10.8], [0, 0, 0], "move"),
+  at(STAGES.stack, 0.3, [2.2, 0.6, 10.4], [0, 0, 0], "pan"),
+  at(STAGES.experience, 0, [-13.6, 2.8, -0.4], [0, -0.1, -3.1], "move"),
   // Final scene: a slightly elevated view, so the orbits read as ellipses around the core.
-  { stage: 8, scene: 8, pos: [0, 5.36, 11.1], target: [0, 0, 0], ease: "move" },
+  at(STAGES.contact, 0, [0, 5.36, 11.1], [0, 0, 0], "move"),
 ];
 
 const posCurve = new THREE.CatmullRomCurve3(
@@ -64,9 +76,3 @@ export function sampleCamera(stage: number, pos: THREE.Vector3, target: THREE.Ve
 export function journeyPoints(samples: number) {
   return posCurve.getSpacedPoints(samples);
 }
-
-/**
- * Horizontal off-axis shift per stage (fraction of viewport width) so each subject sits
- * beside its text panel. Negative = subject appears on the right.
- */
-export const VIEW_SHIFT = [-0.2, -0.18, -0.2, 0.21, -0.2, 0.2, -0.2, -0.2, -0.145];

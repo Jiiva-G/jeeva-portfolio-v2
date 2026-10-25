@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ArrowRight, ArrowUp, Check, Copy, FileDown, Github, Handshake, Layers, Linkedin, Mail, Milestone, Network, type LucideIcon } from "lucide-react";
 import { links, profile } from "@/data/portfolio";
 import { useCompactLayout } from "@/hooks/useMediaQuery";
-import { orbitNodeLinks, SCENE_INVALIDATE, sceneState, scrollToScene } from "@/lib/sceneStore";
+import { orbitNodeLinks, SCENE_INVALIDATE, sceneState, scrollToScene, STAGES } from "@/lib/sceneStore";
 import { cn } from "@/lib/utils";
 import { ORBITAL, type OrbitNode, type OrbitNodeKind } from "../three/sceneData";
 import ContactDialog from "../ContactDialog";
@@ -120,7 +120,7 @@ export default function ContactScene({ has3D }: { has3D: boolean }) {
       ref={section}
       id="contact"
       data-scene="contact"
-      data-stage={8}
+      data-stage={STAGES.contact}
       tabIndex={-1}
       aria-labelledby="contact-title"
       className={cn("relative flex min-h-[100svh] flex-col outline-none", !has3D && "bg-bg")}

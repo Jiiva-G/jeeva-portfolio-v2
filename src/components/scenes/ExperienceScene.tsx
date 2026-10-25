@@ -1,10 +1,11 @@
 import { education, experience } from "@/data/portfolio";
+import { STAGES } from "@/lib/sceneStore";
 import { Eyebrow, Reveal } from "../primitives";
 import SceneBlock from "./SceneBlock";
 
 export default function ExperienceScene() {
   return (
-    <SceneBlock id="experience" scene="experience" stage={7} labelledBy="experience-title">
+    <SceneBlock id="experience" scene="experience" stage={STAGES.experience} labelledBy="experience-title">
       <Reveal>
         <Eyebrow scene="experience" />
         <h2 id="experience-title" className="mt-6 text-balance text-[clamp(2rem,3.8vw,3rem)] font-semibold leading-[1.04] tracking-[-0.035em] text-ink">
@@ -24,7 +25,33 @@ export default function ExperienceScene() {
               {role.company} <span className="font-normal text-muted">· {role.title}</span>
             </h3>
             <p className="mt-1.5 text-[14px] leading-relaxed text-muted">{role.summary}</p>
-            <p className="mt-1 text-[12px] text-muted/85">{role.location}</p>
+            {role.areas && (
+              <dl className="mt-3 space-y-1.5">
+                {role.areas.map((area) => (
+                  <div key={area.label} className="grid gap-x-4 gap-y-0.5 sm:grid-cols-[9.75rem_1fr]">
+                    <dt className="pt-[0.2em] font-mono text-[10px] uppercase tracking-[0.18em] text-accent-bright">{area.label}</dt>
+                    <dd className="text-[13px] leading-relaxed text-ink/75">{area.detail}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            <p className="mt-2 flex flex-wrap items-center gap-x-2 text-[12px] text-muted/85">
+              <span>{role.location}</span>
+              {role.link && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <a
+                    href={role.link.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-ink/80 underline decoration-accent/40 underline-offset-4 transition-colors hover:text-ink hover:decoration-accent"
+                  >
+                    {role.link.label}
+                    <span className="sr-only"> (opens in a new tab)</span>
+                  </a>
+                </>
+              )}
+            </p>
           </Reveal>
         ))}
       </ol>

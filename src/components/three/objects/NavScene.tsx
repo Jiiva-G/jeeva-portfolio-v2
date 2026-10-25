@@ -1,12 +1,13 @@
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
+import { STAGES } from "@/lib/sceneStore";
 import { navRoute } from "../formations";
 import { frame, presence, progress, smoothstep } from "../frameState";
 import { LabelAnchor } from "../Labels";
 import { CENTERS, NAV } from "../sceneData";
 
-const SCENE = 4;
+const SCENE = STAGES.wayfinder;
 
 const routeVertex = /* glsl */ `
   varying vec2 vUv;
@@ -124,7 +125,7 @@ export default function NavScene({ lowPower }: { lowPower: boolean }) {
       ready.current = true;
     }
 
-    const a = progress(s, 3.6, 4.36);
+    const a = progress(s, SCENE - 0.4, SCENE + 0.36);
     const A = acts.current;
     A.vis = smoothstep(0.4, 0.9, p);
     A.route = smoothstep(0.05, 0.85, a);

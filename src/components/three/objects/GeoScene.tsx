@@ -1,12 +1,13 @@
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
+import { STAGES } from "@/lib/sceneStore";
 import { frame, presence, progress, smoothstep } from "../frameState";
 import { LabelAnchor } from "../Labels";
 import { add, CENTERS, GEO, type Vec3 } from "../sceneData";
 import { createGridTexture, createLinesTexture } from "../textures";
 
-const SCENE = 3;
+const SCENE = STAGES.spatial;
 const SPIN = 0.12; // matches the globe particle formation
 
 function hash(x: number, y: number) {
@@ -141,7 +142,7 @@ export default function GeoScene({ lowPower }: { lowPower: boolean }) {
     root.current.visible = p > 0;
     if (!root.current.visible) return;
 
-    const a = progress(s, 2.6, 3.42);
+    const a = progress(s, SCENE - 0.4, SCENE + 0.42);
     const A = acts.current;
     A.vis = smoothstep(0.4, 0.9, p);
     A.query = smoothstep(0, 0.12, a);

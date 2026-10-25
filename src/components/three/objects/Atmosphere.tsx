@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import * as THREE from "three";
 import { journeyPoints } from "../cameraPath";
+import { CENTERS, JOURNEY_END_Z } from "../sceneData";
 import { createDotTexture } from "../textures";
 
 function rng(seed: number) {
@@ -9,6 +10,17 @@ function rng(seed: number) {
     a = (a * 1664525 + 1013904223) >>> 0;
     return a / 4294967296;
   };
+}
+
+/** The journey's lateral position at depth z, so the horizon follows the path as it drifts sideways. */
+function pathX(z: number) {
+  if (z >= CENTERS[0][2]) return CENTERS[0][0];
+  for (let i = 1; i < CENTERS.length; i++) {
+    const [ax, , az] = CENTERS[i - 1];
+    const [bx, , bz] = CENTERS[i];
+    if (z >= bz) return ax + ((z - az) / (bz - az)) * (bx - ax);
+  }
+  return CENTERS[CENTERS.length - 1][0];
 }
 
 /**
@@ -37,8 +49,9 @@ export default function Atmosphere({ lowPower }: { lowPower: boolean }) {
   const floor = useMemo(() => {
     const pts: number[] = [];
     const y = -7.5;
-    for (let x = -60; x <= 60; x += 4) pts.push(x, y, 30, x, y, -230);
-    for (let z = 30; z >= -230; z -= 4) pts.push(-60, y, z, 60, y, z);
+    const end = JOURNEY_END_Z - 40;
+    for (let x = -60; x <= 60; x += 4) pts.push(x, y, 30, x, y, end);
+    for (let z = 30; z >= end; z -= 4) pts.push(-60, y, z, 60, y, z);
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
     return g;
@@ -51,8 +64,8 @@ export default function Atmosphere({ lowPower }: { lowPower: boolean }) {
     const n = lowPower ? 40 : 80;
     for (let i = 0; i < n; i++) {
       const side = i % 2 ? 1 : -1;
-      const x = side * (18 + rand() * 24);
-      const z = 20 - rand() * 240;
+      const z = 20 - rand() * (60 - JOURNEY_END_Z);
+      const x = pathX(z) + side * (18 + rand() * 24);
       const h = 6 + rand() * 16;
       lines.push(x, -7.5, z, x, -7.5 + h, z);
       tops.push(x, -7.5 + h, z);

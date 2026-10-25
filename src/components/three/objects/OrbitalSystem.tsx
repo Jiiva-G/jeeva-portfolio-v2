@@ -1,12 +1,12 @@
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { orbitNodeLinks, sceneState } from "@/lib/sceneStore";
+import { orbitNodeLinks, sceneState, STAGES } from "@/lib/sceneStore";
 import { clamp01, frame, smoothstep } from "../frameState";
 import { CENTERS, ORBITAL, orbitPoint, type Vec3 } from "../sceneData";
 import { createGlowTexture } from "../textures";
 
-const SCENE = 8;
+const SCENE = STAGES.contact;
 const ORIGIN = new THREE.Vector3(...CENTERS[SCENE]);
 const NODE_POS: Vec3[] = ORBITAL.nodes.map((n) => orbitPoint(ORBITAL.rings[n.ring], n.angle));
 const RING_SEGMENTS = 192;
@@ -75,7 +75,7 @@ export default function OrbitalSystem({ compact }: { compact: boolean }) {
 
   useFrame(({ camera, size, clock }, delta) => {
     const s = st.current;
-    const vis = smoothstep(7.55, 7.95, frame.stage);
+    const vis = smoothstep(SCENE - 0.45, SCENE - 0.05, frame.stage);
     if (root.current) root.current.visible = vis > 0.003;
     if (vis <= 0.003) {
       if (s.placed) unplaceAll();

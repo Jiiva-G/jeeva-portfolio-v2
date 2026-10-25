@@ -1,12 +1,13 @@
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
+import { STAGES } from "@/lib/sceneStore";
 import { capabilityAnchors } from "../formations";
 import { frame, presence, progress } from "../frameState";
 import { CENTERS } from "../sceneData";
 import { createGlowTexture } from "../textures";
 
-const SCENE = 1;
+const SCENE = STAGES.capabilities;
 
 /** Solid hubs for the capability ecosystem: the AI-systems core and one node per domain. */
 export default function CapabilityHub() {
@@ -28,7 +29,7 @@ export default function CapabilityHub() {
       core.current.rotation.x = t * 0.17;
     }
     // Domains emerge one after another as the scene settles.
-    const a = progress(s, 0.55, 1.15) * 3;
+    const a = progress(s, SCENE - 0.45, SCENE + 0.15) * 3;
     hubs.current.forEach((h, i) => {
       if (!h) return;
       const k = Math.min(Math.max(a - i, 0), 1);

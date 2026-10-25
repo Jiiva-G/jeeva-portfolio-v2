@@ -1,12 +1,13 @@
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
+import { STAGES } from "@/lib/sceneStore";
 import { clamp01, frame, presence, progress, smoothstep } from "../frameState";
 import { LabelAnchor } from "../Labels";
 import { add, CENTERS, STOBAY_STAGES } from "../sceneData";
 import { createGlowTexture, createLinesTexture } from "../textures";
 
-const SCENE = 2;
+const SCENE = STAGES.stobay;
 const P = (i: number) => STOBAY_STAGES[i].pos;
 const PULSES = 10;
 /** Three tilted rings of the retrieval lens: [radius, tilt X, tilt Z]. */
@@ -67,7 +68,7 @@ export default function StobaySystem() {
     if (!root.current.visible) return;
 
     // Each stage switches on in sequence as the visitor scrolls.
-    const a = progress(s, 1.58, 2.32) * STOBAY_STAGES.length;
+    const a = progress(s, SCENE - 0.42, SCENE + 0.32) * STOBAY_STAGES.length;
     steps.current = STOBAY_STAGES.map((_, i) => clamp01(a - i));
     const st = steps.current;
     const t = frame.time;
