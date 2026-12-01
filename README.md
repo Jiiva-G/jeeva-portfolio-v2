@@ -38,9 +38,9 @@ Append `?2d` to the URL to preview the non-WebGL fallback.
 - **Fallback** — if WebGL is unavailable, fails to load, or the context is lost, a static 2D backdrop replaces it; content and navigation are unaffected.
 - **Resume download** — set `profile.resumeUrl` in `src/data/portfolio.ts` to a PDF in `public/` to show a Resume button in the hero.
 
-## Deploy (Netlify)
+## Deploy (Cloudflare Pages)
 
-Build command `npm run build`, publish directory `dist`. `public/_redirects` handles client-side routes and `public/_headers` sets long-lived caching for hashed assets. If the site URL changes, update the canonical / Open Graph URLs in `index.html`, `public/robots.txt` and `public/sitemap.xml`.
+The site is hosted on Cloudflare Pages at jeevag.in. Build command `npm run build`, build output directory `dist`. Pages picks up the `functions/` directory automatically and serves it as Pages Functions (the contact form's `/api/contact`). `public/_redirects` handles client-side routes. `public/_headers` sets long-lived caching for hashed assets, and it is the single source of the site's security headers, including the Content-Security-Policy. Set the secrets and variables listed under [Contact form](#contact-form) in the Pages project settings. If the site URL changes, update the canonical / Open Graph URLs in `index.html`, `public/robots.txt` and `public/sitemap.xml`.
 
 ## Contact form
 
@@ -57,3 +57,7 @@ Build command `npm run build`, publish directory `dist`. `public/_redirects` han
 | `VITE_TURNSTILE_SITE_KEY` | public, build-time | Pages build variables (or `.env.local` locally) |
 
 Local development: copy `.dev.vars.example` → `.dev.vars` and `.env.example` → `.env.local` (both git-ignored), `npm run build`, then `npx wrangler pages dev dist`. Tests: `npm run test:contact` (providers mocked) and `npm run typecheck`.
+
+## Voice assistant knowledge
+
+`npm run build` and `npm run dev` first run `scripts/build-voice-knowledge.ts`, which writes `public/voice-knowledge.json` (git-ignored) from `src/data/portfolio.ts`. The voice assistant backend (separate `voice-agent` repo) fetches it from `https://jeevag.in/voice-knowledge.json` at startup and daily, and answers only from it. Fields are copied by allowlist: the contact email, image and resume paths, and 3D scene data are left out. Tests: `npm run test:voice-knowledge`. The script runs TypeScript directly with Node, which needs Node 22.18 or newer, including in the Cloudflare Pages build.

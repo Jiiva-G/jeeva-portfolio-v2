@@ -4,12 +4,16 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "voice:knowledge": "node scripts/build-voice-knowledge.ts",
+    "predev": "npm run voice:knowledge",
     "dev": "vite",
+    "prebuild": "npm run voice:knowledge",
     "build": "vite build",
     "build:dev": "vite build --mode development",
     "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.functions.json --noEmit",
     "test:contact": "node --test server/contact.test.ts",
+    "test:voice-knowledge": "node --test scripts/build-voice-knowledge.test.ts",
     "preview": "vite preview"
   },
   "dependencies": {

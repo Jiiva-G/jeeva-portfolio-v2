@@ -31,3 +31,6 @@ dist-ssr
 .env.*
 !.env.example
 .wrangler
+
+# Generated at build time by scripts/build-voice-knowledge.ts
+public/voice-knowledge.json
