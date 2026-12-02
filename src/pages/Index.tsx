@@ -4,6 +4,7 @@ import LoadingScreen from "@/components/LoadingScreen";
 import Navbar from "@/components/Navbar";
 import SceneIndicator from "@/components/SceneIndicator";
 import SceneLayer from "@/components/SceneLayer";
+import VoiceAssistant from "@/components/VoiceAssistant";
 import { isLowPower, supportsWebGL } from "@/lib/device";
 import CapabilityScene from "@/components/scenes/CapabilityScene";
 import ContactScene from "@/components/scenes/ContactScene";
@@ -44,6 +45,7 @@ const Index = () => {
       <Navbar active={active} />
       <SceneIndicator active={active} />
       <CustomCursor />
+      <VoiceAssistant />
 
       <main id="main" className="relative z-10">
         <HeroScene started={sceneReady} has3D={use3D} />

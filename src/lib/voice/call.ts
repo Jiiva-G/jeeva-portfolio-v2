@@ -1,0 +1,280 @@
+// A minimal WebRTC client for the voice assistant backend (voice-agent: Pipecat SmallWebRTC).
+// Written in place of Pipecat's browser SDK, whose transport loads a script from Daily's CDN at
+// runtime; this one needs no third-party code, so the site's CSP only has to allow the API origin.
+//
+// Protocol, as implemented by the server (pipecat-ai 1.17.0):
+//   POST {api}/start {token}                      → {sessionId, maxSeconds, iceConfig?}
+//   POST {api}/sessions/{id}/api/offer {sdp,type,pc_id,restart_pc} → {sdp,type,pc_id}
+//   One sendrecv audio transceiver (index 0): our mic out, the bot's voice back.
+//   Data channel: "ping" every second (the server drops a client silent for 3 s),
+//   RTVI JSON messages {label:"rtvi-ai", type, id, data}, and {type:"signalling", message}.
+
+export type CallStatus = "connecting" | "live" | "ended" | "error";
+
+export type CallErrorCode =
+  | "mic_denied"
+  | "mic_unavailable"
+  | "verification_failed"
+  | "verification_expired"
+  | "rate_limited"
+  | "daily_limit"
+  | "busy"
+  | "unavailable"
+  | "connection_failed";
+
+export class CallError extends Error {
+  constructor(
+    readonly code: CallErrorCode,
+    readonly retryAfter?: number,
+  ) {
+    super(code);
+  }
+}
+
+export type CallEvents = {
+  onStatus?: (status: CallStatus) => void;
+  onBotSpeaking?: (speaking: boolean) => void;
+  onUserSpeaking?: (speaking: boolean) => void;
+  /** What the bot is saying, one sentence or segment at a time. */
+  onBotText?: (text: string) => void;
+  /** What the visitor said (final transcripts only). */
+  onUserText?: (text: string) => void;
+  /** The server's session length, so the panel can show time left. */
+  onLimit?: (maxSeconds: number) => void;
+  onError?: (error: CallError) => void;
+};
+
+const RTVI_LABEL = "rtvi-ai";
+const RTVI_VERSION = "2.4.0";
+const PING_MS = 1000;
+const ICE_GATHERING_TIMEOUT_MS = 2500;
+const SERVER_ERRORS = new Set<CallErrorCode>(["verification_failed", "verification_expired", "rate_limited", "daily_limit", "busy", "unavailable"]);
+
+function newId() {
+  return typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : Math.random().toString(36).slice(2);
+}
+
+async function postJson(url: string, body: unknown, signal: AbortSignal): Promise<Response> {
+  return fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal });
+}
+
+function waitForIceGathering(pc: RTCPeerConnection, timeoutMs: number): Promise<void> {
+  if (pc.iceGatheringState === "complete") return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = () => {
+      pc.removeEventListener("icegatheringstatechange", check);
+      clearTimeout(timer);
+      resolve();
+    };
+    const check = () => pc.iceGatheringState === "complete" && done();
+    // Enough time for host, STUN and TURN candidates; send what we have after that.
+    const timer = setTimeout(done, timeoutMs);
+    pc.addEventListener("icegatheringstatechange", check);
+  });
+}
+
+export class VoiceCall {
+  private pc: RTCPeerConnection | null = null;
+  private channel: RTCDataChannel | null = null;
+  private mic: MediaStream | null = null;
+  private audio: HTMLAudioElement | null = null;
+  private ping: ReturnType<typeof setInterval> | null = null;
+  private abort = new AbortController();
+  private status: CallStatus | null = null;
+  private sessionId = "";
+  private pcId: string | null = null;
+
+  constructor(
+    private readonly api: string,
+    private readonly events: CallEvents = {},
+  ) {}
+
+  /** Mic → /start → WebRTC. Resolves once connecting has begun; progress comes through events. */
+  async start(token: string): Promise<void> {
+    this.setStatus("connecting");
+    try {
+      // 1. The microphone first: if it's refused, no session or verification token is used up.
+      try {
+        this.mic = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        });
+      } catch (e) {
+        const name = (e as DOMException)?.name;
+        throw new CallError(name === "NotAllowedError" || name === "SecurityError" ? "mic_denied" : "mic_unavailable");
+      }
+
+      // 2. Admission (Turnstile, limits) and per-session ICE servers.
+      const res = await postJson(`${this.api}/start`, { token }, this.abort.signal).catch(() => null);
+      if (!res) throw new CallError("unavailable");
+      const body = (await res.json().catch(() => ({}))) as {
+        sessionId?: string;
+        maxSeconds?: number;
+        iceConfig?: { iceServers?: RTCIceServer[] };
+        error?: string;
+      };
+      if (!res.ok || !body.sessionId) {
+        const code = SERVER_ERRORS.has(body.error as CallErrorCode) ? (body.error as CallErrorCode) : "unavailable";
+        const retry = Number(res.headers.get("Retry-After")) || undefined;
+        throw new CallError(code, retry);
+      }
+      this.sessionId = body.sessionId;
+      if (body.maxSeconds) this.events.onLimit?.(body.maxSeconds);
+
+      // 3. Peer connection: one two-way audio transceiver, then the data channel.
+      const pc = new RTCPeerConnection({ iceServers: body.iceConfig?.iceServers ?? [] });
+      this.pc = pc;
+      pc.addTransceiver(this.mic.getAudioTracks()[0], { direction: "sendrecv", streams: [this.mic] });
+      pc.ontrack = (e) => this.playBot(e.track);
+      pc.onconnectionstatechange = () => {
+        if (pc.connectionState === "connected") this.setStatus("live");
+        if (pc.connectionState === "failed") this.fail(new CallError("connection_failed"));
+        if (pc.connectionState === "closed" && this.status === "live") this.end();
+      };
+      this.openChannel(pc);
+
+      // 4. Offer with all gathered candidates (no trickle needed), then the answer.
+      await pc.setLocalDescription(await pc.createOffer());
+      await waitForIceGathering(pc, ICE_GATHERING_TIMEOUT_MS);
+      await this.negotiate(false);
+    } catch (e) {
+      this.fail(e instanceof CallError ? e : new CallError("connection_failed"));
+    }
+  }
+
+  /** Mute or unmute the visitor's microphone (the bot keeps the call). */
+  setMuted(muted: boolean) {
+    this.mic?.getAudioTracks().forEach((t) => (t.enabled = !muted));
+  }
+
+  /** Hang up. Safe to call at any time, more than once. */
+  end() {
+    if (this.status === "ended" || this.status === "error") return this.cleanup();
+    if (this.channel?.readyState === "open") this.sendRtvi("disconnect-bot");
+    this.setStatus("ended");
+    this.cleanup();
+  }
+
+  private async negotiate(restart: boolean) {
+    const pc = this.pc;
+    if (!pc?.localDescription) return;
+    const res = await postJson(
+      `${this.api}/sessions/${encodeURIComponent(this.sessionId)}/api/offer`,
+      { sdp: pc.localDescription.sdp, type: pc.localDescription.type, pc_id: this.pcId, restart_pc: restart },
+      this.abort.signal,
+    ).catch(() => null);
+    if (!res?.ok) throw new CallError("connection_failed");
+    const answer = (await res.json()) as { sdp: string; type: RTCSdpType; pc_id: string };
+    this.pcId = answer.pc_id;
+    await pc.setRemoteDescription({ sdp: answer.sdp, type: answer.type });
+  }
+
+  private openChannel(pc: RTCPeerConnection) {
+    const channel = pc.createDataChannel("chat", { ordered: true });
+    this.channel = channel;
+    channel.onopen = () => {
+      this.sendRtvi("client-ready", {
+        version: RTVI_VERSION,
+        about: { library: "jeevag-voice-widget", library_version: "1.0.0", platform: "web" },
+      });
+      this.ping = setInterval(() => channel.readyState === "open" && channel.send(`ping: ${Date.now()}`), PING_MS);
+    };
+    channel.onclose = () => this.status === "live" && this.end();
+    channel.onmessage = (e) => this.onMessage(e.data);
+  }
+
+  private onMessage(raw: unknown) {
+    if (typeof raw !== "string") return;
+    let msg: { label?: string; type?: string; data?: Record<string, unknown>; message?: { type?: string } };
+    try {
+      msg = JSON.parse(raw);
+    } catch {
+      return;
+    }
+    if (msg.type === "signalling") {
+      if (msg.message?.type === "peerLeft") this.end();
+      if (msg.message?.type === "renegotiate") void this.renegotiate();
+      return;
+    }
+    if (msg.label !== RTVI_LABEL) return;
+    const data = msg.data ?? {};
+    switch (msg.type) {
+      case "bot-started-speaking":
+        return this.events.onBotSpeaking?.(true);
+      case "bot-stopped-speaking":
+        return this.events.onBotSpeaking?.(false);
+      case "user-started-speaking":
+        return this.events.onUserSpeaking?.(true);
+      case "user-stopped-speaking":
+        return this.events.onUserSpeaking?.(false);
+      case "user-input":
+        if (data.final !== false && typeof data.text === "string" && data.text.trim()) this.events.onUserText?.(data.text.trim());
+        return;
+      case "bot-output":
+        // A segment's first message ("new") carries its text; later ones only track progress.
+        if (data.will_be_spoken !== false && (data.spoken_status ?? "new") === "new" && typeof data.text === "string" && data.text.trim()) {
+          this.events.onBotText?.(data.text.trim());
+        }
+        return;
+    }
+  }
+
+  private async renegotiate() {
+    try {
+      const pc = this.pc;
+      if (!pc) return;
+      await pc.setLocalDescription(await pc.createOffer());
+      await waitForIceGathering(pc, ICE_GATHERING_TIMEOUT_MS);
+      await this.negotiate(false);
+    } catch {
+      this.fail(new CallError("connection_failed"));
+    }
+  }
+
+  private sendRtvi(type: string, data?: Record<string, unknown>) {
+    if (this.channel?.readyState !== "open") return;
+    this.channel.send(JSON.stringify({ label: RTVI_LABEL, type, id: newId(), ...(data ? { data } : {}) }));
+  }
+
+  private playBot(track: MediaStreamTrack) {
+    if (track.kind !== "audio") return;
+    if (!this.audio) {
+      this.audio = new Audio();
+      this.audio.autoplay = true;
+    }
+    this.audio.srcObject = new MediaStream([track]);
+    void this.audio.play().catch(() => {
+      // Autoplay refused (rare once the mic is live): the next tap anywhere resumes it.
+      const resume = () => void this.audio?.play().catch(() => {});
+      window.addEventListener("pointerdown", resume, { once: true });
+    });
+  }
+
+  private fail(error: CallError) {
+    if (this.status === "ended" || this.status === "error") return;
+    this.setStatus("error");
+    this.events.onError?.(error);
+    this.cleanup();
+  }
+
+  private setStatus(status: CallStatus) {
+    if (this.status === status) return;
+    this.status = status;
+    this.events.onStatus?.(status);
+  }
+
+  private cleanup() {
+    this.abort.abort();
+    if (this.ping) clearInterval(this.ping);
+    this.ping = null;
+    this.channel?.close();
+    this.channel = null;
+    this.pc?.close();
+    this.pc = null;
+    this.mic?.getTracks().forEach((t) => t.stop());
+    this.mic = null;
+    if (this.audio) {
+      this.audio.pause();
+      this.audio.srcObject = null;
+    }
+  }
+}

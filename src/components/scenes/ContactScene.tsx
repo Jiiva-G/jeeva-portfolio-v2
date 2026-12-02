@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { ArrowRight, ArrowUp, Check, Copy, FileDown, Github, Handshake, Layers, Linkedin, Mail, Milestone, Network, type LucideIcon } from "lucide-react";
+import { ArrowRight, ArrowUp, Check, Copy, FileDown, Github, Handshake, Layers, Linkedin, Mail, Mic, Milestone, Network, type LucideIcon } from "lucide-react";
 import { links, profile } from "@/data/portfolio";
 import { useCompactLayout } from "@/hooks/useMediaQuery";
 import { orbitNodeLinks, SCENE_INVALIDATE, sceneState, scrollToScene, STAGES } from "@/lib/sceneStore";
 import { cn } from "@/lib/utils";
+import { openVoiceAssistant, VOICE_API_URL } from "@/lib/voice/config";
 import { ORBITAL, type OrbitNode, type OrbitNodeKind } from "../three/sceneData";
 import ContactDialog from "../ContactDialog";
 import { ActionButton, ActionLink, Reveal } from "../primitives";
@@ -185,6 +186,17 @@ export default function ContactScene({ has3D }: { has3D: boolean }) {
               </ActionLink>
             )}
           </div>
+
+          {VOICE_API_URL && (
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              onClick={(e) => openVoiceAssistant(e.currentTarget)}
+              className="mt-4 inline-flex min-h-[44px] items-center gap-2 text-[14px] text-muted underline decoration-accent/40 underline-offset-4 transition-colors hover:text-ink hover:decoration-accent"
+            >
+              <Mic size={15} className="text-accent-bright" aria-hidden="true" /> Or talk to my AI assistant
+            </button>
+          )}
 
           <p
             aria-hidden="true"

@@ -58,6 +58,23 @@ The site is hosted on Cloudflare Pages at jeevag.in. Build command `npm run buil
 
 Local development: copy `.dev.vars.example` → `.dev.vars` and `.env.example` → `.env.local` (both git-ignored), `npm run build`, then `npx wrangler pages dev dist`. Tests: `npm run test:contact` (providers mocked) and `npm run typecheck`.
 
+## Voice assistant
+
+A floating "Talk to my AI assistant" button on every scene (it steps aside while the Contact section,
+which has its own "Or talk to my AI assistant" link, is on screen) opens a small voice panel:
+consent text, Turnstile (action `voice`), then a WebRTC call to the separate `voice-agent` backend,
+with listening/speaking states, a countdown, mute, captions and End.
+
+- `src/components/VoiceAssistant.tsx`: launcher and panel.
+- `src/lib/voice/call.ts`: a small dependency-free WebRTC client for the backend (Pipecat
+  SmallWebRTC + RTVI). Pipecat's own browser transport loads a script from Daily's CDN at runtime,
+  which this site's CSP doesn't allow, so this replaces it. Loaded only when a visitor presses Start.
+- `src/lib/voice/config.ts`: API URL, consent text, the open-panel event.
+- `VITE_VOICE_API_URL` (build-time, public): the backend origin, `https://voice.jeevag.in` in the
+  Cloudflare Pages build variables. Unset: the assistant isn't shown at all.
+- `public/_headers`: `Permissions-Policy: microphone=(self)` and `connect-src https://voice.jeevag.in`.
+  WebRTC audio itself isn't governed by CSP.
+
 ## Voice assistant knowledge
 
 `npm run build` and `npm run dev` first run `scripts/build-voice-knowledge.ts`, which writes `public/voice-knowledge.json` (git-ignored) from `src/data/portfolio.ts`. The voice assistant backend (separate `voice-agent` repo) fetches it from `https://jeevag.in/voice-knowledge.json` at startup and daily, and answers only from it. Fields are copied by allowlist: the contact email, image and resume paths, and 3D scene data are left out. Tests: `npm run test:voice-knowledge`. The script runs TypeScript directly with Node, which needs Node 22.18 or newer, including in the Cloudflare Pages build.
