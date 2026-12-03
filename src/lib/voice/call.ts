@@ -8,6 +8,9 @@
 //   One sendrecv audio transceiver (index 0): our mic out, the bot's voice back.
 //   Data channel: "ping" every second (the server drops a client silent for 3 s),
 //   RTVI JSON messages {label:"rtvi-ai", type, id, data}, and {type:"signalling", message}.
+//   Voice only: the server sends speaking states and app messages (the confirmation card), never
+//   transcripts. App messages: server-message {type:"message-card"|"time-up", ...}; ours are
+//   client-message {t:"message-confirm"|"message-cancel", d}, answered by a server-response.
 
 export type CallStatus = "connecting" | "live" | "ended" | "error";
 
@@ -35,10 +38,8 @@ export type CallEvents = {
   onStatus?: (status: CallStatus) => void;
   onBotSpeaking?: (speaking: boolean) => void;
   onUserSpeaking?: (speaking: boolean) => void;
-  /** What the bot is saying, one sentence or segment at a time. */
-  onBotText?: (text: string) => void;
-  /** What the visitor said (final transcripts only). */
-  onUserText?: (text: string) => void;
+  /** An app message from the server (the confirmation card, time-up). */
+  onServerMessage?: (data: Record<string, unknown>) => void;
   /** The server's session length, so the panel can show time left. */
   onLimit?: (maxSeconds: number) => void;
   onError?: (error: CallError) => void;
@@ -83,6 +84,7 @@ export class VoiceCall {
   private status: CallStatus | null = null;
   private sessionId = "";
   private pcId: string | null = null;
+  private replies = new Map<string, (data: unknown) => void>();
 
   constructor(
     private readonly api: string,
@@ -146,6 +148,26 @@ export class VoiceCall {
     this.mic?.getAudioTracks().forEach((t) => (t.enabled = !muted));
   }
 
+  /**
+   * Send an app message (RTVI client-message) and wait for the server's response.
+   * Resolves with the response data, or null if there's no answer within the timeout.
+   */
+  request(t: string, d?: unknown, timeoutMs = 8000): Promise<unknown> {
+    if (this.channel?.readyState !== "open") return Promise.resolve(null);
+    const id = newId();
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        this.replies.delete(id);
+        resolve(null);
+      }, timeoutMs);
+      this.replies.set(id, (data) => {
+        clearTimeout(timer);
+        resolve(data);
+      });
+      this.channel!.send(JSON.stringify({ label: RTVI_LABEL, type: "client-message", id, data: { t, d } }));
+    });
+  }
+
   /** Hang up. Safe to call at any time, more than once. */
   end() {
     if (this.status === "ended" || this.status === "error") return this.cleanup();
@@ -184,7 +206,7 @@ export class VoiceCall {
 
   private onMessage(raw: unknown) {
     if (typeof raw !== "string") return;
-    let msg: { label?: string; type?: string; data?: Record<string, unknown>; message?: { type?: string } };
+    let msg: { label?: string; type?: string; id?: string; data?: Record<string, unknown>; message?: { type?: string } };
     try {
       msg = JSON.parse(raw);
     } catch {
@@ -198,6 +220,16 @@ export class VoiceCall {
     if (msg.label !== RTVI_LABEL) return;
     const data = msg.data ?? {};
     switch (msg.type) {
+      case "server-message":
+        return this.events.onServerMessage?.(data);
+      case "server-response": {
+        const reply = msg.id ? this.replies.get(msg.id) : undefined;
+        if (reply && msg.id) {
+          this.replies.delete(msg.id);
+          reply(data.d);
+        }
+        return;
+      }
       case "bot-started-speaking":
         return this.events.onBotSpeaking?.(true);
       case "bot-stopped-speaking":
@@ -206,15 +238,6 @@ export class VoiceCall {
         return this.events.onUserSpeaking?.(true);
       case "user-stopped-speaking":
         return this.events.onUserSpeaking?.(false);
-      case "user-input":
-        if (data.final !== false && typeof data.text === "string" && data.text.trim()) this.events.onUserText?.(data.text.trim());
-        return;
-      case "bot-output":
-        // A segment's first message ("new") carries its text; later ones only track progress.
-        if (data.will_be_spoken !== false && (data.spoken_status ?? "new") === "new" && typeof data.text === "string" && data.text.trim()) {
-          this.events.onBotText?.(data.text.trim());
-        }
-        return;
     }
   }
 

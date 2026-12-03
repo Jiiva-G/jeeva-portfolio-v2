@@ -63,13 +63,17 @@ Local development: copy `.dev.vars.example` â†’ `.dev.vars` and `.env.example` â
 A floating "Talk to my AI assistant" button on every scene (it steps aside while the Contact section,
 which has its own "Or talk to my AI assistant" link, is on screen) opens a small voice panel:
 consent text, Turnstile (action `voice`), then a WebRTC call to the separate `voice-agent` backend,
-with listening/speaking states, a countdown, mute, captions and End.
+with listening/speaking states, a countdown, mute and End. Voice only: no transcripts or captions.
+When the visitor leaves a message, the details appear as an editable card (`src/lib/voice/card.ts`
+validates the email/phone before Confirm is enabled; the backend checks again). Only Confirm sends
+the message. If the call's time runs out while the card is open, the card stays for 60 more seconds.
 
 - `src/components/VoiceAssistant.tsx`: launcher and panel.
 - `src/lib/voice/call.ts`: a small dependency-free WebRTC client for the backend (Pipecat
   SmallWebRTC + RTVI). Pipecat's own browser transport loads a script from Daily's CDN at runtime,
   which this site's CSP doesn't allow, so this replaces it. Loaded only when a visitor presses Start.
 - `src/lib/voice/config.ts`: API URL, consent text, the open-panel event.
+- `src/lib/voice/card.ts`: card fields and validation. Tests: `npm run test:voice-card`.
 - `VITE_VOICE_API_URL` (build-time, public): the backend origin, `https://voice.jeevag.in` in the
   Cloudflare Pages build variables. Unset: the assistant isn't shown at all.
 - `public/_headers`: `Permissions-Policy: microphone=(self)` and `connect-src https://voice.jeevag.in`.

@@ -14,7 +14,8 @@
     "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.functions.json --noEmit",
     "test:contact": "node --test server/contact.test.ts",
     "test:voice-knowledge": "node --test scripts/build-voice-knowledge.test.ts",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:voice-card": "node --test src/lib/voice/card.test.ts"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.1.2",
