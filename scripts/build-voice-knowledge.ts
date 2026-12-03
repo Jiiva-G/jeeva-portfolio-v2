@@ -4,16 +4,31 @@
 //
 // Fields are copied by explicit allowlist, so anything added to portfolio.ts later stays out until
 // it is listed here. Left out on purpose: contact email, portrait and resume paths, 3D scene data.
+//
+// knowledge/work.md (work history drafted from AI chat exports, see knowledge/README.md) is added
+// as "work" only once it is marked reviewed and has no [REVIEW] items left; otherwise the build
+// fails, so an unreviewed draft can never be published.
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { capabilities, education, experience, links, orgs, profile, skillGroups, systems } from "../src/data/portfolio.ts";
+import { reviewedWork } from "./work-knowledge-lib.ts";
 
 export const SCHEMA_VERSION = 1;
 
-export function buildVoiceKnowledge() {
+const WORK_MD = join(dirname(fileURLToPath(import.meta.url)), "..", "knowledge", "work.md");
+
+/** The reviewed work notes, "" when there are none; throws when knowledge/work.md isn't publishable. */
+export function workNotes(path = WORK_MD): string {
+  if (!existsSync(path)) return "";
+  const result = reviewedWork(readFileSync(path, "utf8"));
+  if ("error" in result) throw new Error(`${result.error}. Review it (knowledge/README.md) or remove it before building.`);
+  return result.text;
+}
+
+export function buildVoiceKnowledge(work = workNotes()) {
   return {
     schemaVersion: SCHEMA_VERSION,
     source: "https://jeevag.in",
@@ -56,6 +71,7 @@ export function buildVoiceKnowledge() {
       focus: r.focus,
     })),
     education: education.map((e) => ({ degree: e.degree, school: e.school, period: e.period, cgpa: e.cgpa })),
+    ...(work ? { work } : {}),
   };
 }
 

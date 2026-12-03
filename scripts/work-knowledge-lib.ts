@@ -1,0 +1,309 @@
+// Shared, side-effect-free pieces of the work-knowledge pipeline (scripts/draft-work-knowledge.ts)
+// and its review gate (scripts/build-voice-knowledge.ts). Tested in work-knowledge.test.ts.
+//
+// Pipeline: ChatGPT / Claude export (local folder, never committed) → local redaction and skipping
+// → Claude drafts public-safe items → knowledge/work.draft.md → Jeeva reviews and saves it as
+// knowledge/work.md with `reviewed: true` → only then does the knowledge build include it.
+
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+
+// ── Exports ──────────────────────────────────────────────────────────────────
+
+export type Turn = { role: "user" | "assistant"; text: string };
+export type Conversation = {
+  id: string; // stable local id (c1, c2…): only this, never the title, is sent as a reference
+  source: "chatgpt" | "claude";
+  title: string;
+  start: string; // YYYY-MM-DD
+  end: string; // YYYY-MM-DD (last update)
+  turns: Turn[];
+};
+
+const day = (d: Date) => (Number.isNaN(d.getTime()) ? "" : d.toISOString().slice(0, 10));
+
+function chatgptText(content: unknown): string {
+  // content.parts holds strings, or objects for images/files (skipped).
+  const parts = (content as { parts?: unknown[] } | undefined)?.parts ?? [];
+  return parts.filter((p): p is string => typeof p === "string").join("\n").trim();
+}
+
+type ChatGPTNode = {
+  message?: { author?: { role?: string }; content?: { content_type?: string; parts?: unknown[] } } | null;
+  parent?: string | null;
+};
+type ClaudeMessage = { sender?: string; text?: unknown; content?: { type?: string; text?: unknown }[] };
+
+/** One ChatGPT export conversation (has `mapping`): the branch ending at current_node, in order. */
+export function parseChatGPT(raw: Record<string, unknown>): Omit<Conversation, "id"> | null {
+  const mapping = raw.mapping as Record<string, ChatGPTNode> | undefined;
+  if (!mapping) return null;
+  const turns: Turn[] = [];
+  let node = (raw.current_node as string | undefined) ?? Object.keys(mapping).at(-1);
+  const seen = new Set<string>();
+  while (node && mapping[node] && !seen.has(node)) {
+    seen.add(node);
+    const msg = mapping[node].message;
+    const role = msg?.author?.role;
+    if ((role === "user" || role === "assistant") && msg?.content?.content_type === "text") {
+      const text = chatgptText(msg.content);
+      if (text) turns.unshift({ role, text });
+    }
+    node = mapping[node].parent ?? undefined;
+  }
+  const secs = (v: unknown) => (typeof v === "number" ? new Date(v * 1000) : new Date(NaN));
+  return {
+    source: "chatgpt",
+    title: String(raw.title ?? ""),
+    start: day(secs(raw.create_time)),
+    end: day(secs(raw.update_time ?? raw.create_time)),
+    turns,
+  };
+}
+
+/** One Claude export conversation (has `chat_messages`). */
+export function parseClaude(raw: Record<string, unknown>): Omit<Conversation, "id"> | null {
+  const messages = raw.chat_messages as ClaudeMessage[] | undefined;
+  if (!Array.isArray(messages)) return null;
+  const turns: Turn[] = [];
+  for (const m of messages) {
+    const role = m?.sender === "human" ? "user" : m?.sender === "assistant" ? "assistant" : null;
+    if (!role) continue;
+    let text = typeof m.text === "string" ? m.text : "";
+    if (!text && Array.isArray(m.content)) {
+      text = m.content.flatMap((b) => (b?.type === "text" && typeof b.text === "string" ? [b.text] : [])).join("\n");
+    }
+    if (text.trim()) turns.push({ role, text: text.trim() });
+  }
+  return {
+    source: "claude",
+    title: String(raw.name ?? ""),
+    start: day(new Date(String(raw.created_at ?? ""))),
+    end: day(new Date(String(raw.updated_at ?? raw.created_at ?? ""))),
+    turns,
+  };
+}
+
+/** Every *.json under `dir` that is an array of ChatGPT or Claude conversations. */
+export function loadExports(dir: string): { conversations: Conversation[]; files: string[]; unrecognized: string[] } {
+  const files: string[] = [];
+  const unrecognized: string[] = [];
+  const conversations: Conversation[] = [];
+  const walk = (d: string) => {
+    for (const name of readdirSync(d)) {
+      const p = join(d, name);
+      if (statSync(p).isDirectory()) walk(p);
+      else if (name.toLowerCase().endsWith(".json")) files.push(p);
+    }
+  };
+  walk(dir);
+  for (const file of files.sort()) {
+    let data: unknown;
+    try {
+      data = JSON.parse(readFileSync(file, "utf8"));
+    } catch {
+      unrecognized.push(file);
+      continue;
+    }
+    if (!Array.isArray(data) || !data.length || typeof data[0] !== "object") {
+      unrecognized.push(file); // users.json, projects.json, settings…: not conversations
+      continue;
+    }
+    let found = 0;
+    for (const raw of data as Record<string, unknown>[]) {
+      const c = parseChatGPT(raw) ?? parseClaude(raw);
+      if (c && c.turns.length) {
+        conversations.push({ id: `c${conversations.length + 1}`, ...c });
+        found++;
+      }
+    }
+    if (!found) unrecognized.push(file);
+  }
+  return { conversations, files, unrecognized };
+}
+
+// ── Local protection, before anything leaves the machine ─────────────────────
+
+const REDACTIONS: [RegExp, string][] = [
+  [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, "[REDACTED-KEY]"],
+  [/\b(?:sk|pk|rk)[-_](?:live|test|ant|proj)?[-_]?[A-Za-z0-9_-]{16,}\b/g, "[REDACTED-SECRET]"],
+  [/\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g, "[REDACTED-SECRET]"],
+  [/\b(?:ghp|gho|ghs|ghu|github_pat|glpat|xox[abpr])[-_][A-Za-z0-9_-]{10,}\b/g, "[REDACTED-SECRET]"],
+  [/\bAIza[0-9A-Za-z_-]{30,}\b/g, "[REDACTED-SECRET]"],
+  [/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}\b/g, "[REDACTED-TOKEN]"],
+  [/\b(?:password|passwd|pwd|secret|api[_-]?key|token|bearer)\s*[:=]\s*\S+/gi, "[REDACTED-CREDENTIAL]"],
+  [/\b[A-Za-z][A-Za-z0-9+.-]*:\/\/[^\s:@/]+:[^\s@/]+@/g, "[REDACTED-URL-CREDENTIAL]@"],
+  [/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "[REDACTED-EMAIL]"],
+  [/(?:\+?\d{1,3}[\s-]?)?(?:\(?\d{2,5}\)?[\s-]?)\d{3,5}[\s-]?\d{4,6}\b/g, "[REDACTED-NUMBER]"],
+  [/\b\d{4}\s?\d{4}\s?\d{4}\b/g, "[REDACTED-NUMBER]"], // Aadhaar-like
+  [/\b[A-Z]{5}\d{4}[A-Z]\b/g, "[REDACTED-ID]"], // PAN-like
+  [/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, "[REDACTED-IP]"],
+  [/\bhttps?:\/\/[^\s)>\]]+/g, "[URL]"], // internal links, tickets, dashboards
+  [/\b[A-Za-z0-9+/]{40,}={0,2}(?![A-Za-z0-9+/=])/g, "[REDACTED-BLOB]"],
+];
+
+export function redact(text: string): { text: string; count: number } {
+  let count = 0;
+  let out = text;
+  for (const [re, label] of REDACTIONS) {
+    out = out.replace(re, () => {
+      count++;
+      return label;
+    });
+  }
+  return { text: out, count };
+}
+
+// Conversations about these are skipped whole, locally: they never go to the API.
+export const SKIP_TOPICS =
+  /\b(salary|ctc|payslip|pay slip|appraisal|increment|offer letter|resignation|notice period|hike|compensation|bank account|ifsc|aadhaar|aadhar|pan card|passport|medical|diagnos|prescription|therapy|loan|emi|credit card|tax return|itr)\b/i;
+
+export function skipReason(c: Conversation): string | null {
+  if (SKIP_TOPICS.test(c.title)) return "sensitive topic in title";
+  const userText = c.turns.filter((t) => t.role === "user").map((t) => t.text).join(" ");
+  const hits = userText.match(new RegExp(SKIP_TOPICS.source, "gi"))?.length ?? 0;
+  if (hits >= 2) return "sensitive topic in messages";
+  return null;
+}
+
+/** The text sent for one conversation: visitor-side (user) turns kept longer than replies. */
+export function conversationText(c: Conversation, userChars = 1500, assistantChars = 400): { text: string; redactions: number } {
+  let redactions = 0;
+  const lines = c.turns.map((t) => {
+    const cut = t.text.slice(0, t.role === "user" ? userChars : assistantChars);
+    const r = redact(cut);
+    redactions += r.count;
+    return `${t.role === "user" ? "ME" : "AI"}: ${r.text}`;
+  });
+  const title = redact(c.title);
+  redactions += title.count;
+  return {
+    text: `<conversation id="${c.id}" dates="${c.start} to ${c.end}" title="${title.text.replace(/"/g, "'")}">\n${lines.join("\n")}\n</conversation>`,
+    redactions,
+  };
+}
+
+// ── Draft items and markdown ─────────────────────────────────────────────────
+
+export const CATEGORIES = ["project", "technology", "workflow", "skill", "achievement"] as const;
+export type Item = {
+  category: (typeof CATEGORIES)[number];
+  title: string;
+  summary: string;
+  technologies: string[];
+  start: string; // YYYY-MM or ""
+  end: string; // YYYY-MM, "present" or ""
+  confidence: "high" | "medium" | "low";
+  needs_review: boolean;
+  review_reason: string;
+  conversation_ids: string[];
+};
+
+export const ITEMS_SCHEMA = {
+  type: "object",
+  properties: {
+    items: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          category: { type: "string", enum: [...CATEGORIES] },
+          title: { type: "string" },
+          summary: { type: "string" },
+          technologies: { type: "array", items: { type: "string" } },
+          start: { type: "string" },
+          end: { type: "string" },
+          confidence: { type: "string", enum: ["high", "medium", "low"] },
+          needs_review: { type: "boolean" },
+          review_reason: { type: "string" },
+          conversation_ids: { type: "array", items: { type: "string" } },
+        },
+        required: ["category", "title", "summary", "technologies", "start", "end", "confidence", "needs_review", "review_reason", "conversation_ids"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["items"],
+  additionalProperties: false,
+} as const;
+
+export const REVIEW_MARK = "[REVIEW]";
+const HEADINGS: Record<Item["category"], string> = {
+  project: "Projects",
+  technology: "Technologies",
+  workflow: "Workflows",
+  skill: "Skills",
+  achievement: "Achievements",
+};
+
+function when(i: Item): string {
+  if (!i.start && !i.end) return "date unknown";
+  if (i.start && i.end && i.start !== i.end) return `${i.start} – ${i.end}`;
+  return i.start || i.end;
+}
+
+function bullet(i: Item): string {
+  const tech = i.technologies.length ? ` Technologies: ${i.technologies.join(", ")}.` : "";
+  return `- **${i.title}** (${when(i)}): ${i.summary}${tech}`;
+}
+
+/** Markdown for review. Confident items go under their category; flagged ones under "Needs your review". */
+export function renderDraft(items: Item[], meta: { generated: string; sourcesThrough: string; title: string }): string {
+  const ok = items.filter((i) => !i.needs_review);
+  const flagged = items.filter((i) => i.needs_review);
+  const out = [
+    "---",
+    "reviewed: false",
+    `sources_through: ${meta.sourcesThrough}`,
+    `generated: ${meta.generated}`,
+    "---",
+    "",
+    `# ${meta.title}`,
+    "",
+    "<!-- How to review: this file becomes part of the PUBLIC voice assistant's knowledge.",
+    "     1. Read every line. Delete or rewrite anything you wouldn't say to a stranger.",
+    "     2. Resolve each [REVIEW] item: rewrite it into a normal section, or delete it.",
+    "     3. Set `reviewed: true` above and save as knowledge/work.md.",
+    "     The knowledge build refuses the file while reviewed is false or any [REVIEW] mark remains. -->",
+    "",
+  ];
+  for (const cat of CATEGORIES) {
+    const list = ok.filter((i) => i.category === cat);
+    if (!list.length) continue;
+    out.push(`## ${HEADINGS[cat]}`, "", ...list.map(bullet), "");
+  }
+  if (flagged.length) {
+    out.push("## Needs your review", "");
+    for (const i of flagged) out.push(`- ${REVIEW_MARK} (${HEADINGS[i.category]}) ${bullet(i).slice(2)} — why: ${i.review_reason}`);
+    out.push("");
+  }
+  return out.join("\n");
+}
+
+// ── Front matter and the review gate ─────────────────────────────────────────
+
+export function frontMatter(md: string): { meta: Record<string, string>; body: string } {
+  const m = md.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
+  if (!m) return { meta: {}, body: md };
+  const meta: Record<string, string> = {};
+  for (const line of m[1].split(/\r?\n/)) {
+    const kv = line.match(/^([A-Za-z_]+):\s*(.*)$/);
+    if (kv) meta[kv[1]] = kv[2].trim();
+  }
+  return { meta, body: md.slice(m[0].length) };
+}
+
+export const WORK_MAX_CHARS = 16_000; // ≈ 4,000 tokens: keeps the prompt small and replies fast
+
+/** The reviewed text to publish, or an error explaining why the file can't be published. */
+export function reviewedWork(md: string): { text: string } | { error: string } {
+  const { meta, body } = frontMatter(md);
+  if (meta.reviewed !== "true") return { error: "knowledge/work.md is not marked `reviewed: true`" };
+  if (body.includes(REVIEW_MARK)) return { error: `knowledge/work.md still contains ${REVIEW_MARK} items` };
+  const text = body.replace(/<!--[\s\S]*?-->/g, "").replace(/\n{3,}/g, "\n\n").trim();
+  if (!text) return { error: "knowledge/work.md is empty" };
+  if (text.length > WORK_MAX_CHARS) {
+    return { error: `knowledge/work.md is ${text.length} characters; keep it under ${WORK_MAX_CHARS} (about 4,000 tokens)` };
+  }
+  return { text };
+}

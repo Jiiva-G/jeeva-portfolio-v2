@@ -1,0 +1,78 @@
+# Work knowledge for the voice assistant
+
+`knowledge/work.md` adds Jeeva's work history (projects, technologies, workflows, skills,
+achievements, with dates) to what the voice assistant on jeevag.in can talk about. It is drafted
+from his own ChatGPT and Claude data exports, then **reviewed by hand** before it's committed.
+
+The assistant is public: anything in `work.md` can be said to any visitor. It is also published
+inside `https://jeevag.in/voice-knowledge.json`, which anyone can download.
+
+## 1. Export your data
+
+Menu names can shift slightly between app versions.
+
+- **ChatGPT:** Settings → Data controls → Export data → Confirm export. You get an email with a
+  download link (it expires after a while; download it soon). The zip has `conversations.json`.
+- **Claude (claude.ai):** Settings → Privacy → Export data. You get an email with a download link.
+  The zip has `conversations.json` (plus `users.json` and `projects.json`, which are ignored).
+
+## 2. Put the files outside every repository
+
+Unzip both into one private folder that is **not** inside this repo or any other, and not in a
+synced/shared folder. For example:
+
+```
+C:\Jeeva_Personal\ai-exports\2026-12\chatgpt\conversations.json
+C:\Jeeva_Personal\ai-exports\2026-12\claude\conversations.json
+```
+
+The script refuses a folder inside this repo, and `.gitignore` also ignores `conversations*.json`
+as a backstop. Delete the exports when you're done with them.
+
+## 3. Dry run (nothing is sent)
+
+```
+npm run work:draft -- --export "C:\Jeeva_Personal\ai-exports\2026-12"
+```
+
+It shows how many conversations it found, how many it skipped locally as sensitive (salary, HR, IDs,
+health, money…), how many values it redacted locally (keys, tokens, passwords, emails, phone and ID
+numbers, IPs, links), and the estimated tokens and cost.
+
+## 4. Draft with Claude
+
+```
+ant auth login        # or set ANTHROPIC_API_KEY for this terminal
+npm run work:draft -- --export "C:\Jeeva_Personal\ai-exports\2026-12" --send
+```
+
+Only redacted excerpts are sent to the Anthropic API: user messages up to 1,500 characters and
+replies up to 400 characters, with a local id (`c12`) instead of anything identifying. Claude
+(default `claude-opus-5-5`; `--model` to change) is told to leave out employer-internal details,
+client names and data, credentials, salary, internal plans, personal information and other people's
+names, to describe projects at a public-safe level ("SSO integration for an LMS platform"), and to
+flag anything uncertain instead of stating it.
+
+Output:
+- `knowledge/work.draft.md` (git-ignored): the draft, with flagged items under **Needs your
+  review**, each marked `[REVIEW]`.
+- `work-draft-sources.json` **in the export folder**: which conversations each item came from, to
+  help you check. It never goes into the repo.
+
+## 5. Review, then commit only the reviewed file
+
+1. Read every line of the draft. Delete or rewrite anything you wouldn't say to a stranger.
+2. Resolve each `[REVIEW]` item: rewrite it into a normal section, or delete it.
+3. Set `reviewed: true` in the front matter and save the file as `knowledge/work.md`.
+4. `npm run build` checks it. The build **fails** while `reviewed` isn't `true`, while any
+   `[REVIEW]` mark is left, or if the file is over 16,000 characters (about 4,000 tokens).
+5. Commit `knowledge/work.md` and push. The site rebuilds `voice-knowledge.json`, and the voice
+   assistant picks it up at its next start or daily refresh.
+
+## 6. Later exports: only what's new
+
+Run the same commands with a new export. When `knowledge/work.md` exists, the script reads only
+conversations updated after its `sources_through` date (use `--all` to reread everything), compares
+the result with `work.md`, and writes only the new items to `knowledge/work.new.md` (git-ignored).
+Merge what you keep into `work.md` by hand, update `sources_through` to the date in `work.new.md`,
+and review as above.

@@ -34,3 +34,10 @@ dist-ssr
 
 # Generated at build time by scripts/build-voice-knowledge.ts
 public/voice-knowledge.json
+
+# Work-knowledge drafts (scripts/draft-work-knowledge.ts): only the reviewed knowledge/work.md is committed.
+knowledge/*.draft.md
+knowledge/*.new.md
+# AI chat exports must stay outside the repo; this is a backstop if one lands here by mistake.
+conversations*.json
+work-draft-sources.json
