@@ -3,7 +3,7 @@ import { AlertCircle, Check, Loader2, Mic, MicOff, PhoneOff, X } from "lucide-re
 import { loadTurnstile, TURNSTILE_SITE_KEY } from "@/lib/turnstile";
 import { cn } from "@/lib/utils";
 import { CARD_LIMITS, cardErrors, toCardFields, type CardField, type CardFields } from "@/lib/voice/card";
-import { CONSENT_TEXT, onOpenVoiceAssistant, VOICE_API_URL, VOICE_TURNSTILE_ACTION } from "@/lib/voice/config";
+import { CONSENT_TEXT, onOpenVoiceAssistant, VOICE_API_URL, VOICE_TURNSTILE_ACTION, wakeVoiceServer } from "@/lib/voice/config";
 import type { CallError, CallErrorCode, VoiceCall } from "@/lib/voice/call";
 
 type Phase = "intro" | "connecting" | "live" | "ended" | "error";
@@ -65,6 +65,7 @@ export default function VoiceAssistant() {
   const [graceLeft, setGraceLeft] = useState<number | null>(null);
   const [confirmed, setConfirmed] = useState(false);
   const [contactInView, setContactInView] = useState(false);
+  const [slow, setSlow] = useState(false);
 
   const [token, setToken] = useState<string | null>(null);
   const [captcha, setCaptcha] = useState<Captcha>(TURNSTILE_SITE_KEY ? "loading" : "unavailable");
@@ -97,7 +98,10 @@ export default function VoiceAssistant() {
   }, []);
 
   useEffect(() => {
-    if (open) heading.current?.focus();
+    if (!open) return;
+    heading.current?.focus();
+    // The backend scales to zero: start it while the visitor reads the consent text.
+    wakeVoiceServer();
   }, [open]);
 
   // When the card appears, move focus to it so keyboard and screen-reader users find it.
@@ -181,6 +185,7 @@ export default function VoiceAssistant() {
     setGraceLeft(null);
     setCard(null);
     setConfirmed(false);
+    setSlow(false);
     setPhase("connecting");
     const { VoiceCall } = await import("@/lib/voice/call");
     const c = new VoiceCall(VOICE_API_URL, {
@@ -195,6 +200,7 @@ export default function VoiceAssistant() {
       onUserSpeaking: setUserSpeaking,
       onServerMessage,
       onLimit: setSecondsLeft,
+      onSlow: () => setSlow(true),
       onError: (e: CallError) => {
         setError(errorText(e.code, e.retryAfter));
         setPhase("error");
@@ -264,7 +270,9 @@ export default function VoiceAssistant() {
   const cardValid = card ? Object.keys(cardErrors(card.fields)).length === 0 : false;
   const status =
     phase === "connecting"
-      ? "Connecting… allow the microphone if your browser asks."
+      ? slow
+        ? "Waking up the assistant… this can take up to half a minute the first time."
+        : "Connecting… allow the microphone if your browser asks."
       : phase === "live"
         ? graceLeft !== null
           ? "Time's up for the call."

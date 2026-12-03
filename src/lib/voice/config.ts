@@ -25,3 +25,17 @@ export function onOpenVoiceAssistant(handler: (opener: HTMLElement | null) => vo
   window.addEventListener(OPEN_EVENT, listener);
   return () => window.removeEventListener(OPEN_EVENT, listener);
 }
+
+let lastWake = 0;
+
+/**
+ * Wake the backend when the panel opens. It scales to zero when idle, and a cold start (container
+ * plus speech models) takes several seconds; starting it while the visitor reads the consent text
+ * hides most of that. The server holds this request open until its models are loaded (that keeps
+ * its CPU on). Fire-and-forget, at most once a minute; carries no visitor data.
+ */
+export function wakeVoiceServer() {
+  if (!VOICE_API_URL || Date.now() - lastWake < 60_000) return;
+  lastWake = Date.now();
+  void fetch(`${VOICE_API_URL}/health`, { cache: "no-store", credentials: "omit" }).catch(() => {});
+}

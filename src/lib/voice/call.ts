@@ -5,6 +5,11 @@
 // Protocol, as implemented by the server (pipecat-ai 1.17.0):
 //   POST {api}/start {token}                      → {sessionId, maxSeconds, iceConfig?}
 //   POST {api}/sessions/{id}/api/offer {sdp,type,pc_id,restart_pc} → {sdp,type,pc_id}
+//   GET  {api}/sessions/{id}/live: held open for the whole call. The backend runs on Cloud Run,
+//        which only sees HTTP requests; this keeps the instance from being stopped mid-call and
+//        keeps its CPU allocated (request-based billing) until the call's summary is saved.
+//   503 {error:"warming_up"} from /start: the server is still loading its models after a cold
+//        start, and the token hasn't been used yet, so the same request is retried.
 //   One sendrecv audio transceiver (index 0): our mic out, the bot's voice back.
 //   Data channel: "ping" every second (the server drops a client silent for 3 s),
 //   RTVI JSON messages {label:"rtvi-ai", type, id, data}, and {type:"signalling", message}.
@@ -42,13 +47,18 @@ export type CallEvents = {
   onServerMessage?: (data: Record<string, unknown>) => void;
   /** The server's session length, so the panel can show time left. */
   onLimit?: (maxSeconds: number) => void;
+  /** Connecting is taking a while (the server is probably starting from cold). */
+  onSlow?: () => void;
   onError?: (error: CallError) => void;
 };
 
 const RTVI_LABEL = "rtvi-ai";
 const RTVI_VERSION = "2.4.0";
 const PING_MS = 1000;
-const ICE_GATHERING_TIMEOUT_MS = 2500;
+// Long enough for a TURN-over-TLS allocation on networks that block UDP.
+const ICE_GATHERING_TIMEOUT_MS = 4000;
+const SLOW_START_MS = 3000;
+const WARMING_RETRIES = 3;
 const SERVER_ERRORS = new Set<CallErrorCode>(["verification_failed", "verification_expired", "rate_limited", "daily_limit", "busy", "unavailable"]);
 
 function newId() {
@@ -105,15 +115,25 @@ export class VoiceCall {
         throw new CallError(name === "NotAllowedError" || name === "SecurityError" ? "mic_denied" : "mic_unavailable");
       }
 
-      // 2. Admission (Turnstile, limits) and per-session ICE servers.
-      const res = await postJson(`${this.api}/start`, { token }, this.abort.signal).catch(() => null);
+      // 2. Admission (Turnstile, limits) and per-session ICE servers. A cold server can take
+      // several seconds here; say so instead of looking stuck.
+      const slow = setTimeout(() => this.events.onSlow?.(), SLOW_START_MS);
+      let res: Response | null = null;
+      let body: { sessionId?: string; maxSeconds?: number; iceConfig?: { iceServers?: RTCIceServer[] }; error?: string } = {};
+      try {
+        for (let attempt = 0; attempt <= WARMING_RETRIES; attempt++) {
+          res = await postJson(`${this.api}/start`, { token }, this.abort.signal).catch(() => null);
+          if (!res) break;
+          body = await res.json().catch(() => ({}));
+          if (res.status !== 503 || body.error !== "warming_up" || attempt === WARMING_RETRIES) break;
+          const wait = Math.min(Number(res.headers.get("Retry-After")) || 5, 10) * 1000;
+          await new Promise((r) => setTimeout(r, wait));
+          if (this.abort.signal.aborted) return;
+        }
+      } finally {
+        clearTimeout(slow);
+      }
       if (!res) throw new CallError("unavailable");
-      const body = (await res.json().catch(() => ({}))) as {
-        sessionId?: string;
-        maxSeconds?: number;
-        iceConfig?: { iceServers?: RTCIceServer[] };
-        error?: string;
-      };
       if (!res.ok || !body.sessionId) {
         const code = SERVER_ERRORS.has(body.error as CallErrorCode) ? (body.error as CallErrorCode) : "unavailable";
         const retry = Number(res.headers.get("Retry-After")) || undefined;
@@ -138,8 +158,26 @@ export class VoiceCall {
       await pc.setLocalDescription(await pc.createOffer());
       await waitForIceGathering(pc, ICE_GATHERING_TIMEOUT_MS);
       await this.negotiate(false);
+      void this.holdOpen();
     } catch (e) {
       this.fail(e instanceof CallError ? e : new CallError("connection_failed"));
+    }
+  }
+
+  /**
+   * The keep-alive request: open until the server has finished the call and its summary. Not
+   * aborted when the visitor hangs up, so the server keeps its instance while it saves the summary.
+   */
+  private async holdOpen() {
+    try {
+      const res = await fetch(`${this.api}/sessions/${encodeURIComponent(this.sessionId)}/live`, { cache: "no-store", credentials: "omit" });
+      const reader = res.body?.getReader();
+      if (!res.ok || !reader) return;
+      while (!(await reader.read()).done) {
+        /* comments only; the stream ends when the call is done */
+      }
+    } catch {
+      // A dropped keep-alive doesn't end the call.
     }
   }
 

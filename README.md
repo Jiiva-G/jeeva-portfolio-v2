@@ -74,10 +74,14 @@ the message. If the call's time runs out while the card is open, the card stays 
   which this site's CSP doesn't allow, so this replaces it. Loaded only when a visitor presses Start.
 - `src/lib/voice/config.ts`: API URL, consent text, the open-panel event.
 - `src/lib/voice/card.ts`: card fields and validation. Tests: `npm run test:voice-card`.
-- `VITE_VOICE_API_URL` (build-time, public): the backend origin, `https://voice.jeevag.in` in the
-  Cloudflare Pages build variables. Unset: the assistant isn't shown at all.
-- `public/_headers`: `Permissions-Policy: microphone=(self)` and `connect-src https://voice.jeevag.in`.
-  WebRTC audio itself isn't governed by CSP.
+- `VITE_VOICE_API_URL` (build-time, public): the backend origin, the Cloud Run service URL
+  (`https://voice-agent-<project-number>.asia-south1.run.app`; Cloud Run can't map a custom domain
+  in Mumbai) in the Cloudflare Pages build variables. Unset: the assistant isn't shown at all.
+- `public/_headers`: `Permissions-Policy: microphone=(self)`, and `connect-src` must list the same
+  origin as `VITE_VOICE_API_URL`. WebRTC audio itself isn't governed by CSP.
+- The backend scales to zero. Opening the panel wakes it (`GET /health`); if starting still takes
+  a while the panel says it's waking up, and a "still loading" reply is retried. During a call the
+  widget keeps one request open (`/sessions/{id}/live`) so Cloud Run doesn't stop the instance.
 
 ## Voice assistant knowledge
 
