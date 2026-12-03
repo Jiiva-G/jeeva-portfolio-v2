@@ -6,7 +6,7 @@
 #   fonts.googleapis.com / fonts.gstatic.com    Google Fonts (Geist, Geist Mono)
 #   static.cloudflareinsights.com               Cloudflare Web Analytics beacon, injected at the edge (reports to same-origin /cdn-cgi/rum)
 #   challenges.cloudflare.com                   Cloudflare Turnstile on the contact form and voice assistant (script + challenge iframe only)
-#   voice.jeevag.in                             Voice assistant API (connect-src). Its audio is WebRTC, which CSP doesn't govern.
+#   voice-agent-94005200483.asia-south1.run.app Voice assistant API (Cloud Run) (connect-src). Its audio is WebRTC, which CSP doesn't govern.
 # Permissions-Policy: microphone=(self) for the voice assistant; the browser still asks the visitor.
 #   style-src-elem 'unsafe-inline'              Radix Dialog's scroll lock injects a <style> element with runtime values (inline style attributes stay disallowed)
 # HSTS has no includeSubDomains: not every subdomain is verified HTTPS-safe (www currently returns a Cloudflare 522).
@@ -16,4 +16,4 @@
   Strict-Transport-Security: max-age=31536000
   X-Frame-Options: DENY
   Permissions-Policy: camera=(), microphone=(self), geolocation=(), payment=(), usb=()
-  Content-Security-Policy: default-src 'self'; script-src 'self' https://static.cloudflareinsights.com https://challenges.cloudflare.com; style-src 'self' https://fonts.googleapis.com; style-src-elem 'self' https://fonts.googleapis.com 'unsafe-inline'; font-src https://fonts.gstatic.com; img-src 'self'; connect-src 'self' https://voice.jeevag.in; frame-src https://challenges.cloudflare.com; worker-src 'none'; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://static.cloudflareinsights.com https://challenges.cloudflare.com; style-src 'self' https://fonts.googleapis.com; style-src-elem 'self' https://fonts.googleapis.com 'unsafe-inline'; font-src https://fonts.gstatic.com; img-src 'self'; connect-src 'self' https://voice-agent-94005200483.asia-south1.run.app; frame-src https://challenges.cloudflare.com; worker-src 'none'; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
