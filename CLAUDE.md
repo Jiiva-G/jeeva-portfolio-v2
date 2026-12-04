@@ -75,7 +75,5 @@ then `git revert` on `main`.
   3. Run it again with `--send`.
   4. He reviews and saves `knowledge/work.md` with `reviewed: true`. Commit only after his
      review. Then the backend needs commit 48ce497 deployed (see voice-agent CLAUDE.md).
-- **GitHub repo for voice-agent:** Jeeva creates one and gives the URL; then add the remote
-  there and push `cloud-run`.
 - **Old copy of this repo:** `C:\Users\riyak\Downloads\jeeva-g-folio-stories-38-main\jeeva-g-folio-stories-38-main`
   is a leftover to delete (this folder is the real one).
