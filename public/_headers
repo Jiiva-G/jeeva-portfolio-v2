@@ -17,3 +17,7 @@
   X-Frame-Options: DENY
   Permissions-Policy: camera=(), microphone=(self), geolocation=(), payment=(), usb=()
   Content-Security-Policy: default-src 'self'; script-src 'self' https://static.cloudflareinsights.com https://challenges.cloudflare.com; style-src 'self' https://fonts.googleapis.com; style-src-elem 'self' https://fonts.googleapis.com 'unsafe-inline'; font-src https://fonts.gstatic.com; img-src 'self'; connect-src 'self' https://voice-agent-94005200483.asia-south1.run.app; frame-src https://challenges.cloudflare.com; worker-src 'none'; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+
+# The voice assistant's knowledge file: public by design (the backend fetches it), but kept out of search results.
+/voice-knowledge.json
+  X-Robots-Tag: noindex
