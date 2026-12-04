@@ -16,7 +16,7 @@
     "test:voice-knowledge": "node --test scripts/build-voice-knowledge.test.ts scripts/work-knowledge.test.ts",
     "work:draft": "node scripts/draft-work-knowledge.ts",
     "preview": "vite preview",
-    "test:voice-card": "node --test src/lib/voice/card.test.ts"
+    "test:voice-card": "node --test src/lib/voice/card.test.ts src/lib/voice/languages.test.ts"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.1.2",

@@ -4,6 +4,7 @@ import { loadTurnstile, TURNSTILE_SITE_KEY } from "@/lib/turnstile";
 import { cn } from "@/lib/utils";
 import { CARD_LIMITS, cardErrors, toCardFields, type CardField, type CardFields } from "@/lib/voice/card";
 import { CONSENT_TEXT, onOpenVoiceAssistant, VOICE_API_URL, VOICE_TURNSTILE_ACTION, wakeVoiceServer } from "@/lib/voice/config";
+import { speakInLine } from "@/lib/voice/languages";
 import type { CallError, CallErrorCode, VoiceCall } from "@/lib/voice/call";
 
 type Phase = "intro" | "connecting" | "live" | "ended" | "error";
@@ -64,6 +65,7 @@ export default function VoiceAssistant() {
   const [card, setCard] = useState<CardState | null>(null);
   const [graceLeft, setGraceLeft] = useState<number | null>(null);
   const [confirmed, setConfirmed] = useState(false);
+  const [languages, setLanguages] = useState<string[]>(["en"]);
   const [contactInView, setContactInView] = useState(false);
   const [slow, setSlow] = useState(false);
 
@@ -100,8 +102,13 @@ export default function VoiceAssistant() {
   useEffect(() => {
     if (!open) return;
     heading.current?.focus();
-    // The backend scales to zero: start it while the visitor reads the consent text.
-    wakeVoiceServer();
+    // The backend scales to zero: start it while the visitor reads the consent text. Its answer
+    // says which languages it speaks (VOICE_LANGUAGES).
+    let live = true;
+    void wakeVoiceServer().then((l) => live && setLanguages(l));
+    return () => {
+      live = false;
+    };
   }, [open]);
 
   // When the card appears, move focus to it so keyboard and screen-reader users find it.
@@ -352,7 +359,7 @@ export default function VoiceAssistant() {
                   </p>
                 )}
                 <p className="text-[14px] leading-relaxed text-muted">
-                  Ask about Jeeva&rsquo;s work, or leave a message for him. Speak in English, தமிழ் or Tanglish. Calls last up to 3 minutes.
+                  Ask about Jeeva&rsquo;s work, or leave a message for him. {speakInLine(languages)} Calls last up to 3 minutes.
                 </p>
                 <p className="mt-3 rounded-lg border border-line bg-bg/50 px-3.5 py-2.5 text-[12.5px] leading-relaxed text-ink/85">{CONSENT_TEXT}</p>
 

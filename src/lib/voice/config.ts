@@ -27,15 +27,29 @@ export function onOpenVoiceAssistant(handler: (opener: HTMLElement | null) => vo
 }
 
 let lastWake = 0;
+let languages: string[] = ["en"];
+let pending: Promise<string[]> | null = null;
 
 /**
  * Wake the backend when the panel opens. It scales to zero when idle, and a cold start (container
  * plus speech models) takes several seconds; starting it while the visitor reads the consent text
  * hides most of that. The server holds this request open until its models are loaded (that keeps
- * its CPU on). Fire-and-forget, at most once a minute; carries no visitor data.
+ * its CPU on). At most once a minute; carries no visitor data.
+ *
+ * Resolves to the languages the backend speaks (its VOICE_LANGUAGES, from /health), or English
+ * when it doesn't say.
  */
-export function wakeVoiceServer() {
-  if (!VOICE_API_URL || Date.now() - lastWake < 60_000) return;
+export function wakeVoiceServer(): Promise<string[]> {
+  if (!VOICE_API_URL) return Promise.resolve(languages);
+  if (pending && Date.now() - lastWake < 60_000) return pending;
   lastWake = Date.now();
-  void fetch(`${VOICE_API_URL}/health`, { cache: "no-store", credentials: "omit" }).catch(() => {});
+  pending = fetch(`${VOICE_API_URL}/health`, { cache: "no-store", credentials: "omit" })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((body: { languages?: unknown } | null) => {
+      const l = body?.languages;
+      if (Array.isArray(l) && l.length && l.every((x) => typeof x === "string")) languages = l;
+      return languages;
+    })
+    .catch(() => languages);
+  return pending;
 }
