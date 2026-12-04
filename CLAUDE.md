@@ -45,9 +45,9 @@ Cloud Run details). Workspace: `C:\Jeeva_Personal\Development\jeeva.code-workspa
 
 ## Branches
 
-- `main`: production (Cloudflare Pages). Currently at 0e585c3.
-- `voice-assistant`: the working branch. It is `main` plus the commit that adds this file, which
-  hasn't been pushed. Its remote copy is behind.
+- `main`: production. Cloudflare Pages deploys every push.
+- `voice-assistant`: the working branch for the voice assistant. Pushes build a Pages preview
+  only.
 
 ## Run, test, build
 
@@ -65,7 +65,7 @@ npx wrangler pages dev dist  # with the contact function (needs .dev.vars)
 Rollback (production): Cloudflare Pages → Deployments → pick the previous deployment → Rollback,
 then `git revert` on `main`.
 
-## Pending tasks (as of 2026-12-04)
+## Pending tasks
 
 - **Rate-limit check:** Jeeva runs the X-Forwarded-For / per-IP check from the jeevag.in
   console (voice-agent DEPLOY.md "Verify"). Expected: 200, 200, 429.
@@ -77,6 +77,7 @@ then `git revert` on `main`.
   3. Run it again with `--send`.
   4. He reviews and saves `knowledge/work.md` with `reviewed: true`. Commit only after his
      review. Then the backend needs commit 48ce497 deployed (see voice-agent CLAUDE.md).
-- **GitHub repo for voice-agent:** pending; the backend has no remote yet.
+- **GitHub repo for voice-agent:** Jeeva creates one and gives the URL; then add the remote
+  there and push `cloud-run`.
 - **Old copy of this repo:** `C:\Users\riyak\Downloads\jeeva-g-folio-stories-38-main\jeeva-g-folio-stories-38-main`
   is a leftover to delete (this folder is the real one).
