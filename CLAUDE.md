@@ -67,8 +67,6 @@ then `git revert` on `main`.
 
 ## Pending tasks
 
-- **Rate-limit check:** Jeeva runs the X-Forwarded-For / per-IP check from the jeevag.in
-  console (voice-agent DEPLOY.md "Verify"). Expected: 200, 200, 429.
 - **Work knowledge:**
   1. Jeeva exports ChatGPT and Claude data to `C:\Jeeva_Personal\ai-exports\…`, outside every
      repo.
