@@ -4,8 +4,15 @@
 //   npm run work:draft -- --export "D:\private\ai-exports"            dry run: nothing is sent
 //   npm run work:draft -- --export "D:\private\ai-exports" --send     drafts with Claude
 //
-// Options: --all (ignore the date in knowledge/work.md and read every conversation),
-//          --since YYYY-MM-DD, --model <id> (default claude-opus-5-5), --limit N (first N conversations).
+// Options:
+//   --model <id>                 claude-opus-5-5 (default), claude-sonnet-5-5 or claude-haiku-5-5
+//   --exclude-keyword <words>    drop conversations mentioning any of these words (comma-separated, repeatable)
+//   --exclude-dates <from..to>   drop conversations overlapping YYYY-MM-DD..YYYY-MM-DD (repeatable; either side may be empty)
+//   --list                       print the date and title of every conversation that would be sent (locally only)
+//   --all                        ignore the sources_through date in knowledge/work.md and read every conversation
+//   --since YYYY-MM-DD           read only conversations updated after this date
+//   --limit N                    only the first N conversations (a small trial run)
+// The dry run shows the estimated cost on each model; nothing is sent without --send.
 //
 // What leaves the machine, and only with --send: redacted excerpts of conversations (see
 // work-knowledge-lib.ts: secrets, emails, numbers, URLs and IPs are replaced locally, and
@@ -21,8 +28,11 @@ import { fileURLToPath } from "node:url";
 import {
   conversationText,
   frontMatter,
+  excludeReason,
   ITEMS_SCHEMA,
   loadExports,
+  parseKeywords,
+  parseRange,
   renderDraft,
   skipReason,
   type Conversation,
@@ -43,19 +53,26 @@ const PRICES: Record<string, [number, number]> = {
 
 function args() {
   const a = process.argv.slice(2);
-  const get = (name: string) => {
-    const i = a.indexOf(name);
-    return i >= 0 ? a[i + 1] : undefined;
-  };
+  const all = (name: string) => a.flatMap((v, i) => (v === name && a[i + 1] !== undefined ? [a[i + 1]] : []));
+  const get = (name: string) => all(name).at(-1);
+  const model = get("--model") ?? "claude-opus-5-5";
+  if (!PRICES[model]) console.warn(`Note: no price on file for ${model}; its cost isn't estimated.`);
   return {
     exportDir: get("--export"),
     send: a.includes("--send"),
     all: a.includes("--all"),
+    list: a.includes("--list"),
     since: get("--since"),
-    model: get("--model") ?? "claude-opus-5-5",
+    model,
     limit: get("--limit") ? Number(get("--limit")) : undefined,
+    exclusions: { keywords: parseKeywords(all("--exclude-keyword")), ranges: all("--exclude-dates").map(parseRange) },
   };
 }
+
+const cost = (model: string, input: number, output: number) => {
+  const p = PRICES[model];
+  return p ? (input * p[0] + output * p[1]) / 1e6 : undefined;
+};
 
 function insideRepo(p: string): boolean {
   const rel = relative(realpathSync(REPO), realpathSync(p));
@@ -137,7 +154,7 @@ async function pool<T, R>(items: T[], n: number, fn: (t: T, i: number) => Promis
 async function main() {
   const opt = args();
   if (!opt.exportDir) {
-    console.error('Usage: npm run work:draft -- --export "<folder with the unzipped exports>" [--send] [--all] [--since YYYY-MM-DD] [--model id] [--limit N]');
+    console.error('Usage: npm run work:draft -- --export "<folder with the unzipped exports>" [--model id] [--exclude-keyword words] [--exclude-dates from..to] [--list] [--send]');
     process.exit(2);
   }
   const exportDir = resolve(opt.exportDir);
@@ -152,10 +169,16 @@ async function main() {
   let inRange = conversations.filter((c) => !since || c.end > since);
   if (opt.limit) inRange = inRange.slice(0, opt.limit);
 
+  const excluded = new Map<string, number>();
   const skipped = new Map<string, number>();
   const kept: { c: Conversation; text: string }[] = [];
   let redactions = 0;
   for (const c of inRange) {
+    const yours = excludeReason(c, opt.exclusions);
+    if (yours) {
+      excluded.set(yours, (excluded.get(yours) ?? 0) + 1);
+      continue;
+    }
     const reason = skipReason(c);
     if (reason) {
       skipped.set(reason, (skipped.get(reason) ?? 0) + 1);
@@ -179,19 +202,20 @@ async function main() {
   const chars = kept.reduce((n, k) => n + k.text.length, 0);
   const estIn = Math.ceil(chars / 3.5) + batches.length * 900;
   const estOut = batches.length * 3000 + 4000;
-  const price = PRICES[opt.model];
   const sourcesThrough = kept.reduce((d, k) => (k.c.end > d ? k.c.end : d), since || "");
 
   console.log(`Export folder: ${exportDir}`);
   console.log(`JSON files: ${files.length} (${files.length - unrecognized.length} with conversations)`);
   console.log(`Conversations: ${conversations.length} found, ${inRange.length} ${since ? `updated after ${since}` : "in range"}`);
+  for (const [reason, n] of excluded) console.log(`  excluded by you (${reason}): ${n}`);
   for (const [reason, n] of skipped) console.log(`  skipped locally (${reason}): ${n}`);
   console.log(`To draft from: ${kept.length} conversations, ${redactions} values redacted locally`);
+  if (opt.list) for (const { c } of kept) console.log(`  ${c.id}  ${c.source.padEnd(7)} ${c.start}..${c.end}  ${c.title}`);
   console.log(`Requests: ${batches.length} extraction batch(es) + 1 merge${existing ? " + 1 comparison" : ""}`);
-  console.log(
-    `Estimated tokens: ~${estIn.toLocaleString()} in, ~${estOut.toLocaleString()} out` +
-      (price ? ` → about $${((estIn * price[0] + estOut * price[1]) / 1e6).toFixed(2)} on ${opt.model}` : ` (no price on file for ${opt.model})`),
-  );
+  console.log(`Estimated tokens: ~${estIn.toLocaleString()} in, ~${estOut.toLocaleString()} out. Estimated cost (first-party API prices; check current pricing):`);
+  for (const model of Object.keys(PRICES)) {
+    console.log(`  ${model.padEnd(18)} ~$${cost(model, estIn, estOut)!.toFixed(2)}${model === opt.model ? "   <- --model" : ""}`);
+  }
   if (!kept.length) return console.log("Nothing new to draft.");
   if (!opt.send) {
     console.log("\nDry run: nothing was sent. Add --send to draft with Claude.");
@@ -235,8 +259,8 @@ async function main() {
   const sourcesFile = join(exportDir, "work-draft-sources.json");
   writeFileSync(sourcesFile, JSON.stringify(sources, null, 2));
 
-  const cost = price ? ` (about $${((usage.input * price[0] + usage.output * price[1]) / 1e6).toFixed(2)})` : "";
-  console.log(`\nTokens used: ${usage.input.toLocaleString()} in, ${usage.output.toLocaleString()} out${cost}`);
+  const spent = cost(opt.model, usage.input, usage.output);
+  console.log(`\nTokens used: ${usage.input.toLocaleString()} in, ${usage.output.toLocaleString()} out${spent === undefined ? "" : ` (about $${spent.toFixed(2)})`}`);
   console.log(`Draft for review: ${relative(REPO, out)}`);
   console.log(`Item sources (local, not in the repo): ${sourcesFile}`);
 }

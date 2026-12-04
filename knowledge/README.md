@@ -37,7 +37,27 @@ npm run work:draft -- --export "C:\Jeeva_Personal\ai-exports\2026-12"
 
 It shows how many conversations it found, how many it skipped locally as sensitive (salary, HR, IDs,
 health, money…), how many values it redacted locally (keys, tokens, passwords, emails, phone and ID
-numbers, IPs, links), and the estimated tokens and cost.
+numbers, IPs, links), the estimated tokens, and the estimated cost on each model (Opus, Sonnet,
+Haiku), with the one you picked marked.
+
+Narrow it down before you send anything:
+
+```
+npm run work:draft -- --export "C:\Jeeva_Personal\ai-exports\2026-12" `
+  --exclude-keyword "acme,payroll" --exclude-keyword "interview" `
+  --exclude-dates ..2023-12-31 --exclude-dates 2024-06-01..2024-08-31 `
+  --model claude-sonnet-5-5 --list
+```
+
+- `--exclude-keyword`: drop every conversation that mentions any of these words (whole words, any
+  case, in the title or any message). Comma-separated; repeat the flag as often as you like.
+- `--exclude-dates from..to`: drop conversations whose dates overlap the range. Either side may be
+  empty (`..2023-12-31`, `2025-06-01..`). Repeatable.
+- `--list`: print the date and title of each conversation that would be sent, so you can spot
+  more to exclude. It only prints locally.
+- `--model`: `claude-opus-5-5` (default), `claude-sonnet-5-5` or `claude-haiku-5-5`.
+
+Use the same flags with `--send`; exclusions apply before anything is redacted or sent.
 
 ## 4. Draft with Claude
 

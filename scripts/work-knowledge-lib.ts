@@ -307,3 +307,36 @@ export function reviewedWork(md: string): { text: string } | { error: string } {
   }
   return { text };
 }
+
+// ── Exclusions chosen by Jeeva before --send ─────────────────────────────────
+
+export type Exclusions = { keywords: string[]; ranges: [string, string][] };
+
+/** "a,b" values from repeated flags → trimmed, lower-cased keywords. */
+export function parseKeywords(values: string[]): string[] {
+  return values.flatMap((v) => v.split(",")).map((k) => k.trim().toLowerCase()).filter(Boolean);
+}
+
+/** "YYYY-MM-DD..YYYY-MM-DD" (either side may be empty: "..2024-12-31", "2025-06-01..") */
+export function parseRange(value: string): [string, string] {
+  const m = value.match(/^(\d{4}-\d{2}-\d{2})?\.\.(\d{4}-\d{2}-\d{2})?$/);
+  if (!m || (!m[1] && !m[2])) throw new Error(`--exclude-dates must look like 2024-01-01..2024-03-31 (got "${value}")`);
+  return [m[1] ?? "0000-00-00", m[2] ?? "9999-12-31"];
+}
+
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Why Jeeva's own exclusions drop this conversation, or null. Keywords match whole words in the
+ *  title or any message; a date range drops conversations whose dates overlap it. */
+export function excludeReason(c: Conversation, ex: Exclusions): string | null {
+  for (const [from, to] of ex.ranges) {
+    if (c.start && c.end && c.start <= to && c.end >= from) return `dates ${from}..${to}`;
+  }
+  if (ex.keywords.length) {
+    const haystack = [c.title, ...c.turns.map((t) => t.text)].join("\n");
+    for (const k of ex.keywords) {
+      if (new RegExp(`(^|[^\\p{L}\\p{N}])${escape(k)}($|[^\\p{L}\\p{N}])`, "iu").test(haystack)) return `keyword "${k}"`;
+    }
+  }
+  return null;
+}

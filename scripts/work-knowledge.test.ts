@@ -7,7 +7,10 @@ import test from "node:test";
 import { buildVoiceKnowledge, workNotes } from "./build-voice-knowledge.ts";
 import {
   conversationText,
+  excludeReason,
   loadExports,
+  parseKeywords,
+  parseRange,
   redact,
   renderDraft,
   reviewedWork,
@@ -139,4 +142,25 @@ test("knowledge build includes work.md only when reviewed", () => {
   writeFileSync(path, "---\nreviewed: true\n---\n# Work\n- **X**: Built X.\n");
   assert.equal(buildVoiceKnowledge(workNotes(path)).work, "# Work\n- **X**: Built X.");
   assert.equal("work" in buildVoiceKnowledge(""), false);
+});
+
+test("your exclusions: keywords (whole words, any message) and date ranges", () => {
+  assert.deepEqual(parseKeywords(["Acme, payroll", " c++ "]), ["acme", "payroll", "c++"]);
+  assert.deepEqual(parseRange("2024-01-01..2024-03-31"), ["2024-01-01", "2024-03-31"]);
+  assert.deepEqual(parseRange("..2024-12-31"), ["0000-00-00", "2024-12-31"]);
+  assert.deepEqual(parseRange("2025-06-01.."), ["2025-06-01", "9999-12-31"]);
+  for (const bad of ["..", "2024-01-01", "2024/01/01..2024/02/01"]) assert.throws(() => parseRange(bad), /--exclude-dates/);
+
+  const c: Conversation = {
+    id: "c1", source: "chatgpt", title: "SSO work", start: "2025-01-01", end: "2025-01-05",
+    turns: [{ role: "user", text: "The Acme tenant needs SAML" }, { role: "assistant", text: "Use C++ here" }],
+  };
+  const ex = (keywords: string[], ranges: [string, string][] = []) => excludeReason(c, { keywords, ranges });
+  assert.equal(ex([]), null);
+  assert.equal(ex(["acme"]), 'keyword "acme"');
+  assert.equal(ex(["c++"]), 'keyword "c++"'); // regex characters are literal
+  assert.equal(ex(["acm"]), null); // whole words only
+  assert.equal(ex(["sso"]), 'keyword "sso"'); // title counts
+  assert.equal(ex([], [parseRange("2025-01-04..2025-02-01")]), "dates 2025-01-04..2025-02-01"); // overlap
+  assert.equal(ex([], [parseRange("2025-01-06..")]), null);
 });
