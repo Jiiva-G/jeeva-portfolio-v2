@@ -14,7 +14,7 @@ generated: 2026-12-05
 
 ### Role
 
-- **AI/ML Software Developer**: He works at ABOSS across an AI chatbot platform, identity and single sign-on, voice and video products, websites and infrastructure.
+- **AI/ML Software Developer**: He works at ABOSS across identity and single sign-on, voice and video products, websites and infrastructure.
 
 ### Projects
 
