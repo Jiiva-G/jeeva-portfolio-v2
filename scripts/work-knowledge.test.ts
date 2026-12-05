@@ -14,6 +14,7 @@ import {
   redact,
   renderDraft,
   reviewedWork,
+  reviewReason,
   skipReason,
   WORK_MAX_CHARS,
   type Conversation,
@@ -108,21 +109,54 @@ test("sends only the local id, redacted title and capped turns", () => {
 });
 
 const item = (over: Partial<Item>): Item => ({
-  category: "project", title: "SSO integration for an LMS platform", summary: "He added SAML single sign-on.",
-  technologies: ["SAML", "Python"], start: "2025-01", end: "2025-02", confidence: "high",
-  needs_review: false, review_reason: "", conversation_ids: ["c1"], ...over,
+  category: "project", company: "ABOSS", public_client: "", title: "SSO integration for an LMS platform",
+  summary: "He added SAML single sign-on.", technologies: ["SAML", "Python 3.12"], start: "2025-01", end: "2025-02",
+  confidence: "high", needs_review: false, review_reason: "", conversation_ids: ["c1"], ...over,
 });
+const meta = { generated: "2026-12-04", sourcesThrough: "2025-02-10", title: "Work knowledge (draft)" };
 
 test("draft keeps flagged items in a review section and is not publishable", () => {
   const md = renderDraft(
     [item({}), item({ category: "achievement", title: "Cut costs", needs_review: true, review_reason: "may be an internal metric" })],
-    { generated: "2026-12-04", sourcesThrough: "2025-02-10", title: "Work knowledge (draft)" },
+    meta,
   );
   assert.match(md, /^---\nreviewed: false\nsources_through: 2025-02-10/);
-  assert.match(md, /## Projects\n\n- \*\*SSO integration for an LMS platform\*\* \(2025-01 – 2025-02\)/);
-  assert.match(md, /## Needs your review\n\n- \[REVIEW\] \(Achievements\)/);
+  assert.match(md, /## ABOSS\n\n### Projects\n\n- \*\*SSO integration for an LMS platform\*\* \(January 2025 to February 2025\)/);
+  assert.match(md, /## Needs your review\n\n- \[REVIEW\] \(ABOSS, Outcomes and impact\)/);
   assert.equal(md.includes("c1"), false); // conversation ids stay out of the file
   assert.ok("error" in reviewedWork(md));
+});
+
+test("draft groups by company, then category, projects in date order", () => {
+  const md = renderDraft(
+    [
+      item({ title: "Later", start: "2026-10", end: "2026-11" }),
+      item({ company: "Neorains", category: "role", title: "AI engineer", start: "2026-06", end: "present" }),
+      item({ title: "Earlier", start: "2026-07", end: "2026-07" }),
+    ],
+    meta,
+  );
+  assert.ok(md.indexOf("## ABOSS") < md.indexOf("## Neorains"));
+  assert.ok(md.indexOf("**Earlier** (July 2026)") < md.indexOf("**Later** (October 2026 to November 2026)"));
+  assert.match(md, /## Neorains\n\n### Role\n\n- \*\*AI engineer\*\* \(June 2026 to present\)/);
+});
+
+test("client names, links, figures and an unclear company always need review", () => {
+  assert.match(reviewReason(item({ public_client: "Shopify" })), /client name kept: Shopify/);
+  for (const summary of ["He cut latency by 40%.", "He served 1200 users.", "See https://x.y", "Saved ₹5 lakh.", "It took 3 days.", "Ticket [URL]."]) {
+    assert.match(reviewReason(item({ summary })), /link or a figure/, summary);
+  }
+  assert.match(reviewReason(item({ company: "" })), /company unclear/);
+  assert.equal(reviewReason(item({ summary: "He migrated the API to OAuth 2.0 and Python 3." })), ""); // versions are fine
+  const md = renderDraft([item({ public_client: "Shopify" })], meta);
+  assert.ok(md.includes("[REVIEW]") && !md.includes("### Projects"));
+});
+
+test("the account folder is sent as a hint", () => {
+  const { conversations } = loadExports(exportDir());
+  assert.equal(conversations.find((c) => c.source === "chatgpt")!.account, undefined); // at the root: no account
+  const c: Conversation = { id: "c1", source: "chatgpt", title: "t", start: "", end: "", account: "aboss", turns: [{ role: "user", text: "hi" }] };
+  assert.match(conversationText(c).text, /account="aboss"/);
 });
 
 test("review gate: needs reviewed: true, no [REVIEW] marks, and a size limit", () => {
@@ -130,6 +164,7 @@ test("review gate: needs reviewed: true, no [REVIEW] marks, and a size limit", (
   assert.deepEqual(reviewedWork(ok), { text: "# Work\n\n## Projects\n- **X** (2025-01): Built X." });
   assert.ok("error" in reviewedWork(ok.replace("reviewed: true", "reviewed: false")));
   assert.ok("error" in reviewedWork(ok + "- [REVIEW] something\n"));
+  assert.ok("text" in reviewedWork(ok + "<!-- resolve each [REVIEW] item -->\n")); // the how-to comment is fine
   assert.ok("error" in reviewedWork(ok + "a".repeat(WORK_MAX_CHARS)));
 });
 

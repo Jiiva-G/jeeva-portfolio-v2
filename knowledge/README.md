@@ -67,11 +67,24 @@ npm run work:draft -- --export "C:\Jeeva_Personal\ai-exports\2026-12" --send
 ```
 
 Only redacted excerpts are sent to the Anthropic API: user messages up to 1,500 characters and
-replies up to 400 characters, with a local id (`c12`) instead of anything identifying. Claude
-(default `claude-opus-5-5`; `--model` to change) is told to leave out employer-internal details,
-client names and data, credentials, salary, internal plans, personal information and other people's
-names, to describe projects at a public-safe level ("SSO integration for an LMS platform"), and to
-flag anything uncertain instead of stating it.
+replies up to 400 characters, with a local id (`c12`) instead of anything identifying. If the export
+folder has one subfolder per account (`aboss\`, `neorains\`), the folder name is sent as a hint to
+which company a conversation belongs to. Claude (default `claude-opus-5-5`; `--model` to change) is
+told to:
+
+- name the employers (ABOSS, Neorains) and his role, and cover every project and workstream: what he
+  built or fixed, problems solved, technologies, outcomes in words, and how he works;
+- use daily work reports and EOD emails as evidence without mentioning them;
+- leave out URLs, all figures (IDs, amounts, metrics), credentials, customer or end-user data,
+  salary, internal pricing and contracts, personal information and other people's names;
+- name a client only if it is well known and public, and otherwise describe it generically ("an
+  e-commerce client");
+- write professionally, in the third person, concisely and in a way that sounds natural spoken.
+
+The draft is grouped by company, then by role, projects (with month and year), outcomes,
+technologies, how he works and skills. These items are always put under **Needs your review**: any
+item with a client name kept, a link or a figure, an unclear company, or anything Claude wasn't sure
+about.
 
 Output:
 - `knowledge/work.draft.md` (git-ignored): the draft, with flagged items under **Needs your

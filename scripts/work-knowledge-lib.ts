@@ -6,7 +6,7 @@
 // knowledge/work.md with `reviewed: true` → only then does the knowledge build include it.
 
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 
 // ── Exports ──────────────────────────────────────────────────────────────────
 
@@ -18,6 +18,7 @@ export type Conversation = {
   start: string; // YYYY-MM-DD
   end: string; // YYYY-MM-DD (last update)
   turns: Turn[];
+  account?: string; // the export's top-level folder (e.g. "aboss"): which chat account it came from
 };
 
 const day = (d: Date) => (Number.isNaN(d.getTime()) ? "" : d.toISOString().slice(0, 10));
@@ -110,10 +111,12 @@ export function loadExports(dir: string): { conversations: Conversation[]; files
       continue;
     }
     let found = 0;
+    const parts = relative(dir, file).split(/[\\/]/);
+    const account = parts.length > 1 ? parts[0] : undefined;
     for (const raw of data as Record<string, unknown>[]) {
       const c = parseChatGPT(raw) ?? parseClaude(raw);
       if (c && c.turns.length) {
-        conversations.push({ id: `c${conversations.length + 1}`, ...c });
+        conversations.push({ id: `c${conversations.length + 1}`, ...c, ...(account ? { account } : {}) });
         found++;
       }
     }
@@ -177,17 +180,20 @@ export function conversationText(c: Conversation, userChars = 1500, assistantCha
   });
   const title = redact(c.title);
   redactions += title.count;
+  const account = c.account ? ` account="${c.account.replace(/[^\w .-]/g, "")}"` : "";
   return {
-    text: `<conversation id="${c.id}" dates="${c.start} to ${c.end}" title="${title.text.replace(/"/g, "'")}">\n${lines.join("\n")}\n</conversation>`,
+    text: `<conversation id="${c.id}" dates="${c.start} to ${c.end}"${account} title="${title.text.replace(/"/g, "'")}">\n${lines.join("\n")}\n</conversation>`,
     redactions,
   };
 }
 
 // ── Draft items and markdown ─────────────────────────────────────────────────
 
-export const CATEGORIES = ["project", "technology", "workflow", "skill", "achievement"] as const;
+export const CATEGORIES = ["role", "project", "achievement", "technology", "workflow", "skill"] as const;
 export type Item = {
   category: (typeof CATEGORIES)[number];
+  company: string; // employer the work was for, "" if unclear
+  public_client: string; // a well-known public client named in the item, "" if none (always flagged)
   title: string;
   summary: string;
   technologies: string[];
@@ -208,6 +214,8 @@ export const ITEMS_SCHEMA = {
         type: "object",
         properties: {
           category: { type: "string", enum: [...CATEGORIES] },
+          company: { type: "string" },
+          public_client: { type: "string" },
           title: { type: "string" },
           summary: { type: "string" },
           technologies: { type: "array", items: { type: "string" } },
@@ -218,7 +226,7 @@ export const ITEMS_SCHEMA = {
           review_reason: { type: "string" },
           conversation_ids: { type: "array", items: { type: "string" } },
         },
-        required: ["category", "title", "summary", "technologies", "start", "end", "confidence", "needs_review", "review_reason", "conversation_ids"],
+        required: ["category", "company", "public_client", "title", "summary", "technologies", "start", "end", "confidence", "needs_review", "review_reason", "conversation_ids"],
         additionalProperties: false,
       },
     },
@@ -229,17 +237,26 @@ export const ITEMS_SCHEMA = {
 
 export const REVIEW_MARK = "[REVIEW]";
 const HEADINGS: Record<Item["category"], string> = {
+  role: "Role",
   project: "Projects",
-  technology: "Technologies",
-  workflow: "Workflows",
+  achievement: "Outcomes and impact",
+  technology: "Technologies and tools",
+  workflow: "How he works",
   skill: "Skills",
-  achievement: "Achievements",
 };
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** "2026-10" → "October 2026" (spoken well); anything else as is. */
+function month(d: string): string {
+  const m = d.match(/^(\d{4})-(\d{2})$/);
+  return m && MONTHS[Number(m[2]) - 1] ? `${MONTHS[Number(m[2]) - 1]} ${m[1]}` : d;
+}
 
 function when(i: Item): string {
   if (!i.start && !i.end) return "date unknown";
-  if (i.start && i.end && i.start !== i.end) return `${i.start} – ${i.end}`;
-  return i.start || i.end;
+  if (i.start && i.end && i.start !== i.end) return `${month(i.start)} to ${month(i.end)}`;
+  return month(i.start || i.end);
 }
 
 function bullet(i: Item): string {
@@ -247,10 +264,26 @@ function bullet(i: Item): string {
   return `- **${i.title}** (${when(i)}): ${i.summary}${tech}`;
 }
 
-/** Markdown for review. Confident items go under their category; flagged ones under "Needs your review". */
+// Links, redaction placeholders and figures (IDs, amounts, counts, percentages, durations) must not
+// reach the public file; versions inside the technologies list are fine.
+const FIGURES =
+  /https?:\/\/|www\.|\[(?:URL|REDACTED)|\b\d{3,}\b|\d\s?%|[$₹€£]\s?\d|\b\d+(?:\.\d+)?\s?(?:x|ms|sec|secs|seconds|minutes?|hours?|days?|weeks?|months?|users?|customers?|clients?|requests?|k|m|lakhs?|crores?)\b/i;
+
+/** Why this item must be checked by hand before it can be published, or "". */
+export function reviewReason(i: Item): string {
+  const why: string[] = [];
+  if (i.needs_review) why.push(i.review_reason || "flagged by the draft");
+  if (i.public_client.trim()) why.push(`client name kept: ${i.public_client.trim()} (confirm it may be named)`);
+  if (FIGURES.test(`${i.title} ${i.summary}`)) why.push("contains a link or a figure; remove it");
+  if (!i.company.trim()) why.push("company unclear");
+  return why.join("; ");
+}
+
+/** Markdown for review, grouped by company, then by category (projects in date order). Items that
+ *  need a check go under "Needs your review" with a [REVIEW] mark, which blocks publishing. */
 export function renderDraft(items: Item[], meta: { generated: string; sourcesThrough: string; title: string }): string {
-  const ok = items.filter((i) => !i.needs_review);
-  const flagged = items.filter((i) => i.needs_review);
+  const ok = items.filter((i) => !reviewReason(i));
+  const flagged = items.filter((i) => reviewReason(i));
   const out = [
     "---",
     "reviewed: false",
@@ -267,14 +300,21 @@ export function renderDraft(items: Item[], meta: { generated: string; sourcesThr
     "     The knowledge build refuses the file while reviewed is false or any [REVIEW] mark remains. -->",
     "",
   ];
-  for (const cat of CATEGORIES) {
-    const list = ok.filter((i) => i.category === cat);
-    if (!list.length) continue;
-    out.push(`## ${HEADINGS[cat]}`, "", ...list.map(bullet), "");
+  const byDate = (a: Item, b: Item) => (a.start || a.end || "9").localeCompare(b.start || b.end || "9");
+  const companies = [...new Set(ok.map((i) => i.company.trim()))];
+  for (const company of companies) {
+    out.push(`## ${company}`, "");
+    for (const cat of CATEGORIES) {
+      const list = ok.filter((i) => i.company.trim() === company && i.category === cat).sort(byDate);
+      if (list.length) out.push(`### ${HEADINGS[cat]}`, "", ...list.map(bullet), "");
+    }
   }
   if (flagged.length) {
     out.push("## Needs your review", "");
-    for (const i of flagged) out.push(`- ${REVIEW_MARK} (${HEADINGS[i.category]}) ${bullet(i).slice(2)} — why: ${i.review_reason}`);
+    for (const i of flagged) {
+      const where = [i.company.trim() || "company unclear", HEADINGS[i.category]].join(", ");
+      out.push(`- ${REVIEW_MARK} (${where}) ${bullet(i).slice(2)} — why: ${reviewReason(i)}`);
+    }
     out.push("");
   }
   return out.join("\n");
@@ -299,8 +339,8 @@ export const WORK_MAX_CHARS = 16_000; // ≈ 4,000 tokens: keeps the prompt smal
 export function reviewedWork(md: string): { text: string } | { error: string } {
   const { meta, body } = frontMatter(md);
   if (meta.reviewed !== "true") return { error: "knowledge/work.md is not marked `reviewed: true`" };
-  if (body.includes(REVIEW_MARK)) return { error: `knowledge/work.md still contains ${REVIEW_MARK} items` };
   const text = body.replace(/<!--[\s\S]*?-->/g, "").replace(/\n{3,}/g, "\n\n").trim();
+  if (text.includes(REVIEW_MARK)) return { error: `knowledge/work.md still contains ${REVIEW_MARK} items` }; // the how-to comment may mention it
   if (!text) return { error: "knowledge/work.md is empty" };
   if (text.length > WORK_MAX_CHARS) {
     return { error: `knowledge/work.md is ${text.length} characters; keep it under ${WORK_MAX_CHARS} (about 4,000 tokens)` };
