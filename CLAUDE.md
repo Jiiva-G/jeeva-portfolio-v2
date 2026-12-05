@@ -67,13 +67,5 @@ then `git revert` on `main`.
 
 ## Pending tasks
 
-- **Work knowledge:**
-  1. Jeeva exports ChatGPT and Claude data to `C:\Jeeva_Personal\ai-exports\…`, outside every
-     repo.
-  2. `npm run work:draft -- --export "<folder>"`: a dry run with cost per model. Narrow it with
-     `--exclude-keyword`, `--exclude-dates` and `--list`.
-  3. Run it again with `--send`.
-  4. He reviews and saves `knowledge/work.md` with `reviewed: true`. Commit only after his
-     review. Then the backend needs commit 48ce497 deployed (see voice-agent CLAUDE.md).
 - **Old copy of this repo:** `C:\Users\riyak\Downloads\jeeva-g-folio-stories-38-main\jeeva-g-folio-stories-38-main`
   is a leftover to delete (this folder is the real one).
